@@ -181,8 +181,10 @@ assert.strictEqual(highlights.length, 1, 'uplink aircraft destinations must high
 assert.strictEqual(highlights[0].textContent, '7CF836');
 
 element('btn-vdl2-toggle').click();
-assert.strictEqual(element('vdl2-console').style.display, 'flex');
+assert.strictEqual(element('vdl2-console').style.display, 'none');
 assert.strictEqual(element('btn-vdl2-toggle')['aria-pressed'], 'true');
+element('btn-vdl2-console').click();
+assert.strictEqual(element('vdl2-console').style.display, 'flex');
 context.getCanvasPoint = (lat, lon) => ({ x: lon, y: lat });
 const drawCalls = [];
 context.drawing = {
@@ -326,7 +328,7 @@ assert.ok(!element('vdl2-frame-output').children.some(
 
 vm.runInContext('showVdl2Position(position)', context);
 element('btn-vdl2-toggle').click();
-assert.strictEqual(element('vdl2-console').style.display, 'none');
+assert.strictEqual(element('vdl2-console').style.display, 'flex', 'layer toggle must not hide the console');
 assert.strictEqual(element('vdl2-message-popup').style.display, 'none', 'hiding VDL2 clears its selected message');
 drawCalls.length = 0;
 vm.runInContext('drawVdl2Positions(drawing, 0, 0, 1, 1000000)', context);

@@ -92,7 +92,7 @@ for (const [command, buttonId, source] of [
 
 remote('toggle_map');
 assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle active');
-assert.strictEqual(element('btn-network').innerText, 'MAP TOGGLE');
+assert.strictEqual(element('btn-network').innerText, 'MAP');
 assert.strictEqual(context.mapContainer.style.display, 'block');
 assert.strictEqual(element('map-style-dropdown').style.visibility, 'visible');
 assert.strictEqual(element('map-style-dropdown').disabled, false);

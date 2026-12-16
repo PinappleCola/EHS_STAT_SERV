@@ -140,8 +140,9 @@ See `DARTS/SOUND_FILES/README.md` for the current ID map and duplicate-file beha
 
 In the live map, open **DECODER MNGR**, enter the full path to DumpVDL2's
 newline-delimited JSON file under **VDL2 JSON FEED**, and select **SAVE**.
-The path is persisted as `vdl2_json_path`. Use **VDL MODE 2** to show or hide the
-foreground console; reading continues while it is hidden.
+The path is persisted as `vdl2_json_path`. Use **VDL-M2** to show or hide map
+elements and **UTILITY → VDL-2 CONSOLE** to independently show or hide the
+console; reading continues while either is hidden.
 
 The reader starts at the end of the file and polls for newly appended frames
 once per second. The console shows the latest 60 frames in a compact
@@ -158,7 +159,7 @@ Aircraft ICAO addresses are highlighted green when they match an active
 ADS-B track in the map's live aircraft list (not limited to the viewport).
 Highlights follow the map's active/inactive classification and clear when
 the ADS-B WebSocket disconnects; ground-station addresses are not highlighted.
-The same toggle shows cyan envelope markers for validated H1/M1 `POSS` position
+The VDL-M2 layer shows cyan envelope markers for validated H1/M1 `POSS` position
 reports, labeled with the ICAO and message type. Each ICAO/message type keeps a
 10-minute history with a fading trail; a selected message box follows its envelope
 as the map moves and closes when the fix expires or the VDL2 layer is hidden.
@@ -202,7 +203,7 @@ and estimated radius are shown in the console using the configurable position
 data text color.
 
 Other newly observed VDL2 messages with an aircraft source ICAO matching an
-active ADS-B track create small dots on the **VDL MODE 2** layer. Successfully
+active ADS-B track create small dots on the **VDL-M2** layer. Successfully
 decoded POSS, ADS-C reports, RSI, and XID locations do not also create these dots.
 Each dot is anchored to the ADS-B coordinates available when the browser first
 receives the message, with the altitude-trail color for that observed altitude.

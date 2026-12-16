@@ -34,11 +34,11 @@ class MapDataSourceTests(unittest.TestCase):
         self.tempdir = tempfile.TemporaryDirectory()
         root = Path(self.tempdir.name)
         self.paths = {
-            "airspace": str(root / "airspace.geojson"),
-            "ifr_waypoints": str(root / "waypoints_ifr.geojson"),
-            "vfr_waypoints": str(root / "waypoints_vfr.geojson"),
-            "unclassified_waypoints": str(root / "waypoints_unclassified.geojson"),
-            "audit_points": str(root / "audit_points.geojson"),
+            "airspace": str(root / "AERODROME.geojson"),
+            "ifr_waypoints": str(root / "IFR_WAYPOINTS.geojson"),
+            "vfr_waypoints": str(root / "VFR_WAYPOINTS.geojson"),
+            "unclassified_waypoints": str(root / "LANDMARKS.geojson"),
+            "audit_points": str(root / "AUDIT_POINTS.geojson"),
         }
         self.old_paths = DARTS.MAP_SOURCE_PATHS
         self.old_sources = DARTS.MAP_GEOJSON
@@ -122,6 +122,26 @@ class MapDataSourceTests(unittest.TestCase):
 
         self.assertIs(DARTS.MAP_GEOJSON, previous)
         self.assertEqual(DARTS.MAP_GEOJSON["airspace"]["features"][0]["properties"]["name"], "REPLACED")
+
+    def test_landmarks_keep_their_type_and_are_not_scored_as_waypoints(self):
+        landmark = _feature("TOWER", "LANDMARK", 1, 2)
+        waypoint = _feature("LEGACY", "WAYPOINT", 3, 4)
+        self._write_sources([], unknown=[landmark, waypoint])
+        DARTS.load_map_data()
+
+        features = DARTS.MAP_GEOJSON["unclassified_waypoints"]["features"]
+        self.assertEqual(features[0]["properties"]["icon"], "LANDMARK")
+        self.assertNotIn("flight_rules", features[0]["properties"])
+        self.assertEqual(features[1]["properties"]["flight_rules"], "UNCLASSIFIED")
+        self.assertEqual([point["name"] for point in DARTS.get_scored_waypoints()], ["LEGACY"])
+
+    def test_runtime_source_paths_use_new_filenames(self):
+        self.assertEqual(Path(DARTS.AIRSPACE_GEOJSON_PATH).name, "AERODROME.geojson")
+        self.assertEqual(Path(DARTS.AUDIT_GEOJSON_PATH).name, "AUDIT_POINTS.geojson")
+        self.assertEqual(
+            {key: Path(path).name for key, path in DARTS.WAYPOINT_GEOJSON_PATHS.items()},
+            {"IFR": "IFR_WAYPOINTS.geojson", "VFR": "VFR_WAYPOINTS.geojson", "UNCLASSIFIED": "LANDMARKS.geojson"},
+        )
 
 
 if __name__ == "__main__":
