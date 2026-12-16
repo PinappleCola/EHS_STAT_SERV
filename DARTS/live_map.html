@@ -218,6 +218,44 @@
         .leaflet-tile-pane {
             filter: var(--map-mono-filter, brightness(1)) brightness(calc(var(--map-brightness-user, 1) * var(--night-map-brightness, 1)));
         }
+
+        /* ULTRA overlay layout; the map and canvas remain full-screen. */
+        .hud-top { position: absolute; inset: 0; display: block; pointer-events: none; }
+        .hud-top.osd-hidden { transform: none; opacity: 0; visibility: hidden; }
+        .brand { position: absolute; top: 24px; left: 28px; display: flex; align-items: center; gap: 14px; color: #fff; text-shadow: 0 1px 4px #000; }
+        .ultra-logo { font: italic 900 28pt/1 Posterama, 'Arial Black', sans-serif; }
+        .clocks { display: flex; flex-direction: column; font: bold 11px/1.3 Arial, sans-serif; white-space: nowrap; }
+        .left-controls, .right-controls { position: absolute; display: flex; flex-direction: column; gap: 5px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0; }
+        .left-controls { left: 28px; top: 116px; max-height: calc(100vh - 220px); overflow-y: auto; }
+        .right-controls { right: 28px; top: 28px; }
+        .left-controls .btn-action, .left-controls .select-button, .right-controls .btn-action { width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box; font: 9px/1.1 Arial, sans-serif; letter-spacing: 0; white-space: normal; text-align: center; }
+        .left-controls .select-button { display: flex; align-items: center; justify-content: center; position: relative; background: rgba(15,23,42,.9); border: 1px solid #475569; border-radius: 3px; cursor: pointer; }
+        .select-button select, .select-button input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0 !important; }
+        .select-button:focus-within { outline: 2px solid #38bdf8; outline-offset: 2px; }
+        .right-controls .btn-action { min-height: 17px; }
+        .right-controls .btn-toggle { background: #e5e7eb; color: #111827; }
+        .right-controls .btn-toggle.active { background: #475569; color: #fff; }
+        .right-controls #btn-adsb-toggle.active, .right-controls #btn-network.active, .right-controls #btn-vdl2-toggle.active { background: #e5e7eb; color: #111827; }
+        .right-controls #btn-adsb-toggle:not(.active), .right-controls #btn-network:not(.active), .right-controls #btn-vdl2-toggle:not(.active) { background: #475569; color: #fff; }
+        .right-controls button:disabled { opacity: .5; cursor: not-allowed; }
+        .control-gap { height: min(3vh, 30px); flex-shrink: 0; }
+        .utility-box { position: absolute; top: 246px; right: 28px; width: 180px; box-sizing: border-box; max-height: max(35px, min(27vh, calc(74vh - 354px))); overflow-y: auto; font-size: 11px; }
+        .utility-box summary { cursor: pointer; font-weight: bold; }
+        .utility-box[open] > :not(summary) { display: block; margin-top: 6px; max-width: 100%; }
+        .utility-box .utility-row { display: flex !important; gap: 3px; }
+        .utility-box .utility-row .btn-action { min-width: 0; padding: 4px; }
+        .utility-box .map-visual-control input { width: 100%; }
+        .timeline { position: absolute; left: 28px; right: 28px; bottom: 18px; height: 70px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+        .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 10px; }
+        .timeline .dual-slider { width: calc(100% - 24px); min-width: 0; height: 24px; margin: 0; }
+        #vdl2-console { right: 28px; bottom: 100px; width: min(360px, calc(100vw - 56px)); max-height: 26vh; }
+        @media (max-height: 650px) {
+            .left-controls { top: 80px; max-height: calc(100vh - 170px); }
+            .control-gap { height: 3px; }
+            .utility-box { top: 205px; }
+            .timeline { height: 52px; bottom: 8px; }
+            #vdl2-console { bottom: 68px; }
+        }
     </style>
 </head>
 <body>
@@ -230,65 +268,73 @@
     </svg>
 
     <div class="hud-top">
-        <div class="hud-panel controls">
-            <span class="title" style="margin:0;white-space:nowrap;">AEROMATRIX TACTICAL SCOPE</span>
-            <span class="status" style="white-space:nowrap;">LINK: <span id="status-text" class="offline">STANDBY</span></span>
+        <div class="brand" id="ultra-status" role="status" aria-label="Server disconnected">
+            <span class="ultra-logo">ULTRA</span>
+            <div class="clocks"><span id="clock-utc">--:-- UTC</span><span id="clock-aest">--:-- AEST</span></div>
+        </div>
+        <div class="left-controls hud-panel">
+            <label class="select-button" title="Select basemap">MAP SELECT
+                <select id="map-style-dropdown" class="map-select" aria-label="Select basemap" disabled style="visibility: hidden; opacity: 0; pointer-events: none;">
+                    <option value="carto-dark">CARTO DARK</option>
+                    <option value="carto-light">CARTO LIGHT</option>
+                    <option value="carto-voyager">CARTO VOYAGER</option>
+                    <option value="osm">OSM STANDARD</option>
+                    <option value="esri-topo">ESRI TOPO</option>
+                    <option value="esri-imagery">ESRI SATELLITE</option>
+                </select>
+            </label>
+            <button id="btn-mono-map" class="btn-action btn-toggle" type="button" aria-pressed="false">MAP MONO</button>
+            <label class="select-button" for="map-mono-color" title="Map monochrome tint">COLOUR SELECTOR<input id="map-mono-color" type="color" value="#ffffff" aria-label="Map monochrome tint"></label>
+            <div class="control-gap"></div>
+            <button id="btn-rx-config" class="btn-action" onclick="toggleRxConfigModal()">DECODER MANAGER</button>
+            <button id="btn-audit" class="btn-action" onclick="toggleAuditModal()">AUDIT CONFIG</button>
+            <button class="btn-action" onclick="openTagConfig()">DATA TAG CONFIG</button>
+            <div class="control-gap"></div>
+            <button id="btn-export-geojson-3d" class="btn-action">EXPORT GEO + ALT</button>
+            <button id="btn-export-geojson" class="btn-action">EXPORT GEO</button>
+            <button id="btn-clean-snap" class="btn-action">CAPTURE TRAIL</button>
+            <div class="control-gap"></div>
+            <button id="btn-elem-refresh" class="btn-action" title="Reload all GeoJSON map sources">ELEMENT REFRESH</button>
+            <button id="btn-lock" class="btn-action">SNAP LOCATION</button>
+        </div>
+        <div class="right-controls hud-panel" aria-label="Map layers">
+            <button id="btn-adsb-toggle" class="btn-action btn-toggle active" aria-pressed="true">ADS-B</button>
+            <button id="btn-vdl2-toggle" class="btn-action btn-toggle" aria-pressed="false">VDL-M2</button>
+            <button id="btn-acars-toggle" class="btn-action btn-toggle" disabled title="ACARS layer is not yet available">ACARS</button>
+            <button id="btn-ifr-toggle" class="btn-action btn-toggle">IFR</button>
+            <button id="btn-vfr-toggle" class="btn-action btn-toggle">VFR</button>
+            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle">AUDIT</button>
+            <button id="btn-landmarks-toggle" class="btn-action btn-toggle">LANDMARKS</button>
+            <button id="btn-airspace-toggle" class="btn-action btn-toggle">AERODROME</button>
+            <button id="btn-network" class="btn-action btn-toggle">MAP</button>
+        </div>
+        <details class="utility-box hud-panel">
+            <summary>UTILITY</summary>
+            <span id="status-text" class="offline">STANDBY</span>
             <span id="radar-scale" class="scale-text">AUTO RNG</span>
-            <div style="width: 1px; height: 20px; background: #334155; margin: 0 5px;"></div>
-            
-            <span class="trail-window-label">TRAIL WINDOW:</span>
-            <input id="trail-start-code" class="timecode-input" type="text" value="00:00:00" title="Range start HH:MM:SS">
-            <div class="dual-slider">
-                <div class="slider-track"></div>
-                <input type="range" id="trail-min" min="0" max="1440" step="0.1" value="0">
-                <input type="range" id="trail-max" min="0" max="1440" step="0.1" value="1440">
-            </div>
-            <input id="trail-end-code" class="timecode-input" type="text" value="23:59:59" title="Range end HH:MM:SS">
-            <span id="trail-val" class="scale-text trail-readout" style="color: #38bdf8; text-align:center;">Δ 00:00:00 | 00:00:00 - 23:59:59</span>
-            
-            <div style="width: 1px; height: 20px; background: #334155; margin: 0 5px;"></div>
-            
-            <select id="map-style-dropdown" class="map-select" style="visibility: hidden; opacity: 0; pointer-events: none;">
-                <option value="carto-dark">CARTO DARK</option>
-                <option value="carto-light">CARTO LIGHT</option>
-                <option value="carto-voyager">CARTO VOYAGER</option>
-                <option value="osm">OSM STANDARD</option>
-                <option value="esri-topo">ESRI TOPO</option>
-                <option value="esri-imagery">ESRI SATELLITE</option>
-            </select>
-            
             <label class="map-visual-control" for="map-brightness">MAP BRIGHTNESS
                 <input id="map-brightness" type="range" min="0" max="200" step="1" value="100">
                 <output id="map-brightness-value" for="map-brightness">100%</output>
             </label>
-            <button id="btn-mono-map" class="btn-action btn-toggle" type="button" aria-pressed="false">MONO MAP</button>
-            <label class="map-visual-control" for="map-mono-color">MONO COLOR
-                <input id="map-mono-color" class="elem-colour-swatch" type="color" value="#ffffff" title="Map-only monochrome tint">
-            </label>
-            <button id="btn-network" class="btn-action btn-toggle">MAP TOGGLE</button>
-            <button id="btn-db" class="btn-action btn-action-alt">ELEMENT MANAGER</button>
-            <button id="btn-elem-toggle" class="btn-action btn-toggle" title="Show/hide all map elements">ELEMENT TOGGLE</button>
-            <button id="btn-ifr-toggle" class="btn-action btn-toggle">IFR</button>
-            <button id="btn-vfr-toggle" class="btn-action btn-toggle">VFR</button>
-            <button id="btn-vdl2-toggle" class="btn-action btn-toggle" aria-pressed="false" title="Show live DumpVDL2 JSON frames">VDL MODE 2</button>
-            <button id="btn-airspace-toggle" class="btn-action btn-toggle">AIRSPACE</button>
-            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle">AUDIT LAYER</button>
-            <button id="btn-elem-refresh" class="btn-action btn-action-alt" title="Reload all GeoJSON map sources">ELEMENT REFRESH</button>
-            <button id="btn-lock" class="btn-action">SNAP CURRENT LOC</button>
-            <button id="btn-clean-snap" class="btn-action">CLEAN SCREENSHOT</button>
-            <button id="btn-export-geojson" class="btn-action btn-action-alt">EXPORT GEOJSON</button>
-            <button id="btn-export-geojson-3d" class="btn-action btn-action-alt">EXPORT 3D</button>
-            <button onclick="openTagConfig()" class="btn-action" title="Open data tag field configuration">DATA TAGS</button>
-            <button onclick="showPerfOverlay=!showPerfOverlay" class="btn-action" title="Toggle performance overlay">PERF</button>
-            <button id="btn-intent-coord" class="btn-action btn-toggle" onclick="toggleIntentCoord()" title="Show FMS intent waypoint overlay (BDS 4,2)">INTENT COORD</button>
-            <button id="btn-audit" class="btn-action btn-action-alt" onclick="toggleAuditModal()" title="Configure audit point radii and colours">AUDIT</button>
-
-            <div style="width: 1px; height: 20px; background: #334155; margin: 0 5px;"></div>
-
-            <button id="btn-rx-a" class="btn-action btn-rx-mode selected" onclick="setRxMode('A')" title="Single receiver A">A-RX</button>
-            <button id="btn-rx-b" class="btn-action btn-rx-mode" onclick="setRxMode('B')" title="Single receiver B">B-RX</button>
-            <button id="btn-rx-dual" class="btn-action btn-rx-mode" onclick="setRxMode('DUAL')" title="Both receivers merged">DUAL</button>
-            <button id="btn-rx-config" class="btn-action btn-action-alt" onclick="toggleRxConfigModal()" title="Receiver port/baud settings">DECODER MNGR</button>
+            <div class="utility-row"><input id="trail-start-code" class="timecode-input" type="text" value="00:00:00" title="Range start HH:MM:SS" aria-label="Trail start time"><input id="trail-end-code" class="timecode-input" type="text" value="23:59:59" title="Range end HH:MM:SS" aria-label="Trail end time"></div>
+            <button id="btn-db" class="btn-action">ELEMENT MANAGER</button>
+            <button id="btn-elem-toggle" class="btn-action btn-toggle">ELEMENT TOGGLE</button>
+            <button id="btn-vdl2-console" class="btn-action btn-toggle" aria-pressed="false">VDL-2 CONSOLE</button>
+            <button class="btn-action" onclick="showPerfOverlay=!showPerfOverlay">PERF</button>
+            <button id="btn-intent-coord" class="btn-action btn-toggle" onclick="toggleIntentCoord()">INTENT COORD</button>
+            <div class="utility-row">
+                <button id="btn-rx-a" class="btn-action btn-rx-mode selected" onclick="setRxMode('A')">A-RX</button>
+                <button id="btn-rx-b" class="btn-action btn-rx-mode" onclick="setRxMode('B')">B-RX</button>
+                <button id="btn-rx-dual" class="btn-action btn-rx-mode" onclick="setRxMode('DUAL')">DUAL</button>
+            </div>
+        </details>
+        <div class="timeline hud-panel">
+            <span id="trail-val" class="scale-text trail-readout">Δ 00:00:00 | 00:00:00 - 23:59:59</span>
+            <div class="dual-slider">
+                <div class="slider-track"></div>
+                <input type="range" id="trail-min" min="0" max="1440" step="0.1" value="0" aria-label="Trail range start">
+                <input type="range" id="trail-max" min="0" max="1440" step="0.1" value="1440" aria-label="Trail range end">
+            </div>
         </div>
     </div>
 
@@ -460,7 +506,46 @@
         let measureEndEntityId = null;
         let dragStartPos = { x: 0, y: 0 };
         
-        let lastAircraftList = []; 
+        let lastAircraftList = [];
+        let adsbLayerVisible = true;
+        let serverConnected = false;
+        let receiverStatus = {};
+        let receiverStatusKnown = false;
+        function updateUltraStatus() {
+            const receivers = Object.values(receiverStatus).filter(receiver => receiver && receiver.connected);
+            const activeRa = lastAircraftList.some(plane => !['', '----', 'CLEAN'].includes(String(plane.tcas_ra || '').trim().toUpperCase()));
+            let colour = '#ffffff', label = 'Server disconnected';
+            if (serverConnected) {
+                colour = '#1e3a8a'; label = receiverStatusKnown ? 'Server connected; no receiver connected' : 'Receiver status unavailable';
+                if (receivers.length) { colour = '#ffbd80'; label = 'Receiver connected'; }
+                if (receivers.some(receiver => receiver.last_adsb_frame_age_ms !== null && receiver.last_adsb_frame_age_ms !== undefined && receiver.last_adsb_frame_age_ms < 2000)) {
+                    colour = '#a8e6a3'; label = 'ADS-B data receiving';
+                }
+                if (activeRa) { colour = '#ff0000'; label = 'TCAS resolution advisory active'; }
+            }
+            const brand = document.getElementById('ultra-status');
+            brand.style.color = colour;
+            brand.setAttribute('aria-label', label);
+        }
+        function updateUltraClocks() {
+            const now = new Date();
+            const format = date => `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+            document.getElementById('clock-utc').textContent = `${format(now)} UTC`;
+            document.getElementById('clock-aest').textContent = `${format(new Date(now.getTime() + 10 * 3600000))} AEST`;
+        }
+        updateUltraClocks();
+        setInterval(updateUltraClocks, 1000);
+        document.getElementById('btn-adsb-toggle').addEventListener('click', event => {
+            adsbLayerVisible = !adsbLayerVisible;
+            if (!adsbLayerVisible) {
+                const aircraftIds = new Set(lastAircraftList.map(plane => plane.icao));
+                if (aircraftIds.has(hoveredEntity)) hoveredEntity = null;
+                if (aircraftIds.has(lockedEntity)) lockedEntity = null;
+                if (aircraftIds.has(secondaryEntity)) secondaryEntity = null;
+            }
+            event.currentTarget.classList.toggle('active', adsbLayerVisible);
+            event.currentTarget.setAttribute('aria-pressed', String(adsbLayerVisible));
+        });
         let renderHitboxes = []; 
         const trailHistory = Object.create(null);
         let isTrailHydrating = true;
@@ -673,8 +758,11 @@
         async function pollRxStatus() {
             try {
                 const r = await fetch(`${HTTP_API}/api/rx-status`);
-                if (!r.ok) return;
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
                 const data = await r.json();
+                receiverStatusKnown = true;
+                receiverStatus = data;
+                updateUltraStatus();
                 for (const label of ['A', 'B']) {
                     const s = data[label];
                     if (!s) continue;
@@ -686,7 +774,12 @@
                     setRxBarTextStatus(label, status);
                     setReceiverModuleLabel(label, s.module_name || '', s.module_id || '');
                 }
-            } catch(e) { /* server not yet up */ }
+            } catch(e) {
+                if (receiverStatusKnown) console.warn('Receiver status unavailable:', e);
+                receiverStatusKnown = false;
+                receiverStatus = {};
+                updateUltraStatus();
+            }
         }
 
         async function sendRxConsoleCommand() {
@@ -1325,7 +1418,7 @@
             if (vdl2TypingText === text) return;
             stopVdl2Typing();
             const previous = output.textContent;
-            if (!animate || !vdl2LayerVisible || previous === text) {
+            if (!animate || document.getElementById('vdl2-console').style.display !== 'flex' || previous === text) {
                 output.replaceChildren(fragment);
                 output.scrollTop = scrollTop;
                 return;
@@ -1454,20 +1547,25 @@
         }
 
         function toggleVdl2Console() {
-            const button = document.getElementById('btn-vdl2-toggle');
+            const button = document.getElementById('btn-vdl2-console');
             const consolePanel = document.getElementById('vdl2-console');
             const visible = consolePanel.style.display === 'flex';
-            vdl2LayerVisible = !visible;
             if (visible) {
                 stopVdl2Typing();
                 if (latestVdl2Frames.length) renderVdl2Frames();
-                showVdl2Position(null);
             }
             consolePanel.style.display = visible ? 'none' : 'flex';
             button.classList.toggle('active', !visible);
             button.setAttribute('aria-pressed', String(!visible));
         }
-        document.getElementById('btn-vdl2-toggle').addEventListener('click', toggleVdl2Console);
+        document.getElementById('btn-vdl2-console').addEventListener('click', toggleVdl2Console);
+        document.getElementById('btn-vdl2-toggle').addEventListener('click', () => {
+            vdl2LayerVisible = !vdl2LayerVisible;
+            const button = document.getElementById('btn-vdl2-toggle');
+            button.classList.toggle('active', vdl2LayerVisible);
+            button.setAttribute('aria-pressed', String(vdl2LayerVisible));
+            if (!vdl2LayerVisible) showVdl2Position(null);
+        });
 
         // Init on load, then poll status every 500ms
         initRxConfig();
@@ -1980,6 +2078,7 @@
             ['btn-ifr-toggle', 'ifr_waypoints'],
             ['btn-vfr-toggle', 'vfr_waypoints'],
             ['btn-airspace-toggle', 'airspace'],
+            ['btn-landmarks-toggle', 'unclassified_waypoints'],
             ['btn-audit-layer-toggle', 'audit_points'],
         ].forEach(([buttonId, source]) => {
             document.getElementById(buttonId).addEventListener('click', () => {
@@ -2007,7 +2106,7 @@
         function toggleMap() {
             if (networkMode === 'OFF-GRID') {
                 networkMode = 'ONLINE';
-                document.getElementById('btn-network').innerText = 'MAP TOGGLE';
+                document.getElementById('btn-network').innerText = 'MAP';
                 document.getElementById('btn-network').className = 'btn-action btn-toggle active';
                 document.getElementById('map-style-dropdown').style.visibility = 'visible';
                 document.getElementById('map-style-dropdown').style.opacity = '1';
@@ -2028,7 +2127,7 @@
                 setTimeout(() => { leafMap.invalidateSize(); leafMap.setView([centerLat, centerLon], leafZoom, {animate: false}); }, 10);
             } else {
                 networkMode = 'OFF-GRID';
-                document.getElementById('btn-network').innerText = 'MAP TOGGLE';
+                document.getElementById('btn-network').innerText = 'MAP';
                 document.getElementById('btn-network').className = 'btn-action btn-toggle';
                 document.getElementById('map-style-dropdown').style.visibility = 'hidden';
                 document.getElementById('map-style-dropdown').style.opacity = '0';
@@ -3122,7 +3221,7 @@
                 const { minAgeMs, maxAgeMs } = getTrailRangeWindow(renderTime);
                 const timeSpan = maxAgeMs - minAgeMs || 1; 
                 rCtx.globalAlpha = trailBrightness;
-                Object.keys(trailHistory).forEach(icao => {
+                if (adsbLayerVisible) Object.keys(trailHistory).forEach(icao => {
                     const historyObj = trailHistory[icao];
                     const history = historyObj.path;
                     
@@ -3158,7 +3257,7 @@
                 });
 
                 rCtx.globalAlpha = elementBrightness;
-                planes.forEach(p => {
+                if (adsbLayerVisible) planes.forEach(p => {
                     const renderPos = getRenderablePos(p);
                     if (renderPos) {
                         const pt = getCanvasPoint(renderPos.lat, renderPos.lon, R_CX, R_CY, ppd);
@@ -3368,7 +3467,7 @@
                 });
 
                 // --- Intent Coord overlay (BDS 4,2 FMS next waypoint) ---
-                if (showIntentCoord) {
+                if (showIntentCoord && adsbLayerVisible) {
                     planes.forEach(p => {
                         if (typeof p.intent_wp_lat !== 'number' || typeof p.intent_wp_lon !== 'number') return;
                         const renderPos = getRenderablePos(p);
@@ -3643,12 +3742,18 @@
         // Ingestion loop
         const ws = new WebSocket('ws://localhost:8765');
         ws.onopen = () => {
+            serverConnected = true;
+            updateUltraStatus();
             statusText.innerText = 'ONLINE - STREAMING RAMPED';
             statusText.className = 'online';
             loadMapData();
             reportUiState();
         };
         ws.onclose = () => {
+            serverConnected = false;
+            receiverStatus = {};
+            receiverStatusKnown = false;
+            updateUltraStatus();
             statusText.innerText = 'OFFLINE - CONSOLE DETACHED';
             statusText.className = 'offline';
             lastAircraftList = [];
@@ -3703,7 +3808,8 @@
                 }
                 
                 let aircraftList = Array.isArray(parsedData.airframes) ? parsedData.airframes : (Array.isArray(parsedData) ? parsedData : []);
-                lastAircraftList = aircraftList; 
+                lastAircraftList = aircraftList;
+                updateUltraStatus();
                 pruneVdl2MessageDots();
                 if (latestVdl2Frames.length) renderVdl2Frames();
                 const now = Date.now();

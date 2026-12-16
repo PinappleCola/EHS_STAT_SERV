@@ -112,8 +112,10 @@ All fields are stored in the `aircraft_state` dictionary, emitted over WebSocket
 
 ## Static map GeoJSON sources
 
-- `airspace.geojson` contains landmarks, runways, and other non-waypoint geometry.
-- `waypoints_ifr.geojson` and `waypoints_vfr.geojson` contain classified waypoint FeatureCollections. Waypoint features should have `icon: "WAYPOINT"`, `flight_rules` matching their file (`IFR` or `VFR`), and a stable `fix_id`/`canonical_id` when the same fix exists in both datasets.
-- `audit_points.geojson` contains `AUDIT` Point features and retains their stable names because audit radii and colours are keyed by name.
-- `waypoints_unclassified.geojson` is a compatibility holding source for legacy waypoint points with no authoritative IFR/VFR classification. Assign their category from trusted data before moving them into a classified file; do not infer the classification from waypoint name or geometry.
+- `DARTS/AERODROME.geojson` contains aerodrome elements such as runways, towers, and DMEs.
+- `DARTS/IFR_WAYPOINTS.geojson` and `DARTS/VFR_WAYPOINTS.geojson` contain classified waypoint FeatureCollections. Waypoint features should have `icon: "WAYPOINT"`, `flight_rules` matching their file (`IFR` or `VFR`), and a stable `fix_id`/`canonical_id` when the same fix exists in both datasets.
+- `DARTS/AUDIT_POINTS.geojson` contains `AUDIT` Point features and retains their stable names because audit radii and colours are keyed by name.
+- `DARTS/LANDMARKS.geojson` contains miscellaneous features and legacy unclassified waypoints. Mark the latter with `icon: "WAYPOINT"`; assign their category from trusted data before moving them into a classified file.
 - The live map loads these collections from `/api/map-data`. The WebSocket carries a map-data revision, not the static GeoJSON on every aircraft update. Use the map refresh control after external file edits.
+
+Existing installations with locally edited GeoJSON files should back them up and transfer their contents to the new filenames before upgrading. The server uses the new names only; it does not overwrite or automatically merge old local files. Move miscellaneous features from the former airspace file to LANDMARKS as appropriate.

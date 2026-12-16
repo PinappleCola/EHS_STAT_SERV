@@ -53,13 +53,13 @@ LIVE_MAP_PATH = os.path.join(BASE_DIR, "live_map.html")
 LIVE_GRID_PATH = os.path.join(BASE_DIR, "live_grid.html")
 SOUND_FILES_DIR = os.path.join(BASE_DIR, "SOUND_FILES")
 SOUND_FILE_PATTERN = re.compile(r"^(?P<sound_id>\d{2})_(?P<label>.+)\.wav$", re.IGNORECASE)
-AIRSPACE_GEOJSON_PATH = os.path.join(BASE_DIR, "airspace.geojson")
+AIRSPACE_GEOJSON_PATH = os.path.join(BASE_DIR, "AERODROME.geojson")
 WAYPOINT_GEOJSON_PATHS = {
-    "IFR": os.path.join(BASE_DIR, "waypoints_ifr.geojson"),
-    "VFR": os.path.join(BASE_DIR, "waypoints_vfr.geojson"),
-    "UNCLASSIFIED": os.path.join(BASE_DIR, "waypoints_unclassified.geojson"),
+    "IFR": os.path.join(BASE_DIR, "IFR_WAYPOINTS.geojson"),
+    "VFR": os.path.join(BASE_DIR, "VFR_WAYPOINTS.geojson"),
+    "UNCLASSIFIED": os.path.join(BASE_DIR, "LANDMARKS.geojson"),
 }
-AUDIT_GEOJSON_PATH = os.path.join(BASE_DIR, "audit_points.geojson")
+AUDIT_GEOJSON_PATH = os.path.join(BASE_DIR, "AUDIT_POINTS.geojson")
 DEFAULT_VDL2_POSITION_DATA_COLOUR = "#ffff00"
 
 
@@ -1849,10 +1849,13 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                 s = snapshot[label]
                 last_t = s.get("last_frame_time", 0)
                 age_ms = int((now - last_t) * 1000) if last_t > 0 else None
+                last_adsb = s.get("last_adsb_frame_time", 0)
+                adsb_age_ms = int((now - last_adsb) * 1000) if last_adsb > 0 else None
                 status_out[label] = {
                     "connected": s.get("connected", False),
                     "port": s.get("port", ""),
                     "last_frame_age_ms": age_ms,
+                    "last_adsb_frame_age_ms": adsb_age_ms,
                     "module_name": s.get("module_name", ""),
                     "module_id": s.get("module_id", ""),
                 }
@@ -2593,7 +2596,11 @@ def _ensure_map_feature_ids(sources):
             used_ids.add(feature_id)
             geometry_obj = feature.get("geometry") or {}
             coords = geometry_obj.get("coordinates") or []
-            if source.endswith("_waypoints") and geometry_obj.get("type") == "Point" and len(coords) >= 2:
+            category = str(properties.get("icon") or properties.get("type") or properties.get("id") or "").strip().upper()
+            is_waypoint = source in {"ifr_waypoints", "vfr_waypoints"} or (
+                source == "unclassified_waypoints" and category in {"WAYPOINT", "WPT"}
+            )
+            if is_waypoint and geometry_obj.get("type") == "Point" and len(coords) >= 2:
                 source_label = source.removesuffix("_waypoints")
                 properties["icon"] = "WAYPOINT"
                 properties["flight_rules"] = source_label.upper()
@@ -2672,7 +2679,7 @@ def save_airspace():
     try:
         save_map_source("airspace")
     except Exception as exc:
-        print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Error saving 'airspace.geojson': {exc}{ANSI.RESET}")
+        print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Error saving 'AERODROME.geojson': {exc}{ANSI.RESET}")
 
 
 def get_map_data_snapshot():
@@ -3885,6 +3892,10 @@ def get_scored_waypoints():
             geom = feature.get("geometry", {})
             if geom.get("type") != "Point" or props.get("masked"):
                 continue
+            if source == "unclassified_waypoints" and str(
+                props.get("icon") or props.get("type") or props.get("id") or ""
+            ).strip().upper() not in {"WAYPOINT", "WPT"}:
+                continue
             coords = geom.get("coordinates") or []
             if len(coords) < 2:
                 continue
@@ -4942,6 +4953,12 @@ def process_frame(frame):
 
         except Exception: pass
 
+def record_adsb_frame_status(label, frame):
+    if len(frame) >= 22 and frame[0] == 0x33 and frame[8] >> 3 in (17, 18):
+        with rx_status_lock:
+            receiver_status[label]["last_adsb_frame_time"] = time.time()
+
+
 def beast_reader_thread(label):
     """Beast-raw serial reader for a single receiver (label = 'A' or 'B').
 
@@ -4970,6 +4987,7 @@ def beast_reader_thread(label):
                 pass
             with rx_status_lock:
                 receiver_status[label]["connected"] = True
+                receiver_status[label]["last_adsb_frame_time"] = 0
                 if module_name:
                     receiver_status[label]["module_name"] = module_name
                 if module_id:
@@ -5005,6 +5023,7 @@ def beast_reader_thread(label):
                             # Frame-type marker: finalise previous frame, start new one
                             if in_frame and len(frame_data) >= 8:
                                 raw_hex = binascii.hexlify(frame_data[8:]).decode('ascii').upper()
+                                record_adsb_frame_status(label, frame_data)
                                 # DUAL mode: deduplicate before processing
                                 if active_mode == "DUAL":
                                     if dedup_check_and_record(raw_hex):
