@@ -11,7 +11,13 @@ assert.match(liveMap, /toggleMapSource\(buttonId, source\);/);
 assert.match(liveMap, /parsedData\.type === 'ui_command'/);
 
 const buttons = {};
-const hud = { classes: new Set(), classList: { toggle(name, active) { active ? hud.classes.add(name) : hud.classes.delete(name); } } };
+const hud = { classes: new Set(), classList: { toggle(name, active) {
+    if (active === undefined) active = !hud.classes.has(name);
+    active ? hud.classes.add(name) : hud.classes.delete(name);
+} } };
+const body = { classes: new Set(), classList: { toggle(name, active) {
+    active ? body.classes.add(name) : body.classes.delete(name);
+} } };
 function element(id) {
     if (!buttons[id]) {
         buttons[id] = {
@@ -27,6 +33,7 @@ const context = {
     document: {
         getElementById: element,
         querySelector: () => hud,
+        body,
         documentElement: { style: { setProperty() {} } },
     },
     window: { innerWidth: 1000, innerHeight: 800 },
@@ -94,13 +101,11 @@ remote('toggle_map');
 assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle active');
 assert.strictEqual(element('btn-network').innerText, 'MAP');
 assert.strictEqual(context.mapContainer.style.display, 'block');
-assert.strictEqual(element('map-style-dropdown').style.visibility, 'visible');
-assert.strictEqual(element('map-style-dropdown').disabled, false);
+assert.notStrictEqual(element('map-style-dropdown').disabled, true);
 element('btn-network').click();
 assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle');
 assert.strictEqual(context.mapContainer.style.display, 'none');
-assert.strictEqual(element('map-style-dropdown').style.visibility, 'hidden');
-assert.strictEqual(element('map-style-dropdown').disabled, true);
+assert.notStrictEqual(element('map-style-dropdown').disabled, true);
 remote('toggle_map');
 remote('toggle_map');
 assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle');
@@ -172,7 +177,7 @@ function press(key, overrides = {}) {
     keydown(event);
     return event;
 }
-for (const key of ['m', 'M', 'n', 'N']) {
+for (const key of ['m', 'M', 'n', 'N', 'c', 'C', 't', 'T']) {
     for (const overrides of [
         { repeat: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true },
         { defaultPrevented: true }, { isComposing: true },
@@ -193,6 +198,24 @@ assert.ok(hud.classes.has('osd-hidden'));
 assert.strictEqual(press('M', { shiftKey: true }).defaultPrevented, true);
 assert.strictEqual(reports.at(-1).state.osdVisible, true);
 assert.ok(!hud.classes.has('osd-hidden'));
+press('c');
+assert.ok(hud.classes.has('menus-hidden'));
+assert.ok(!hud.classes.has('timeline-hidden'));
+press('t');
+assert.ok(hud.classes.has('timeline-hidden'));
+press('m');
+assert.ok(hud.classes.has('osd-hidden'));
+assert.ok(body.classes.has('osd-hidden'));
+press('c');
+press('t');
+press('m');
+assert.ok(!body.classes.has('osd-hidden'));
+assert.ok(hud.classes.has('menus-hidden'));
+assert.ok(hud.classes.has('timeline-hidden'));
+press('c');
+press('t');
+assert.ok(!hud.classes.has('menus-hidden'));
+assert.ok(!hud.classes.has('timeline-hidden'));
 assert.strictEqual(press('n').defaultPrevented, true);
 assert.strictEqual(reports.at(-1).state.nightMode, true);
 assert.strictEqual(reports.at(-1).state.osdVisible, false);

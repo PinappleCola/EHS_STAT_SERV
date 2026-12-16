@@ -136,6 +136,10 @@ See `DARTS/SOUND_FILES/README.md` for the current ID map and duplicate-file beha
 
 ---
 
+## Live map controls
+
+The ULTRA clocks show UTC and Sydney time, switching between AEST and AEDT automatically. Press **M** to hide or restore the overlays while keeping the logo and clocks visible, **C** to toggle the side menus, and **T** to toggle the timeline. These shortcuts do not activate while typing in a field. **ACARS** is a visual placeholder and does not yet display data.
+
 ## VDL2 live console
 
 In the live map, open **DECODER MNGR**, enter the full path to DumpVDL2's
