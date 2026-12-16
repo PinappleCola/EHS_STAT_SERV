@@ -9,7 +9,7 @@ Live-state controls for the DARTS map, including:
 | **VFR waypoints** | VFR waypoints visible ⇄ hidden | `VFR` (`btn-vfr-toggle`) | `com.pineapplecola.darts.vfr` |
 | **30MIN / 1HR / 2HR / 4HR / DAY** | Select the recent trail window (radio group) | Trail sliders | `com.pineapplecola.darts.span30m` etc. |
 | **NIGHT** | Save current span/OSD, select 30 minutes, hide OSD, dim; restore on second press | — | `com.pineapplecola.darts.night` |
-| **OSD** | Show or hide the top ribbon | — | `com.pineapplecola.darts.osd` |
+| **OSD** | Show or hide overlays while keeping the ULTRA logo and clocks visible | — | `com.pineapplecola.darts.osd` |
 | **EXPORT 3D** | Export the current trail window with processing feedback | `EXPORT 3D` | `com.pineapplecola.darts.export3d` |
 
 Each key displays a prominent label (MAP / IFR / VFR), a live status text, and a colour-coded background:
@@ -88,7 +88,7 @@ Stream Deck App ⇄ Native Plugin Binary ──HTTP POST /api/ui-command──�
 ### New controls
 
 - The five span keys are mutually exclusive; manually dragging either trail slider clears the selection.
-- NIGHT snapshots both slider values and OSD visibility, applies the 30-minute span, hides the ribbon, and dims map tiles/elements/trails. Turning it off restores the exact previous values.
+- NIGHT snapshots both slider values and OSD visibility, applies the 30-minute span, hides overlays except the ULTRA logo and clocks, and dims map tiles/elements/trails. Turning it off restores the exact previous values.
 - Brightness is configured in one server-side file, `DARTS/runtime_config.json`: `brightness_map`, `brightness_elements`, and `brightness_trails` independently accept values from `0.0` to `1.0` (all default to `0.4`).
 - Audit-point radii default to INNER `0.1 NM` / OUTER `0.3 NM`.
 - EXPORT 3D is an Action-with-Processing key (READY → WORKING/percentage → DONE or FAIL); rapid presses while working are ignored.

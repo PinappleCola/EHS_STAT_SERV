@@ -10,6 +10,7 @@ function element(id) {
         elements[id] = {
             style: {}, attributes: {}, classes: new Set(),
             setAttribute(name, value) { this.attributes[name] = value; },
+            getAttribute(name) { return this.attributes[name]; },
             addEventListener(name, callback) { this[name] = callback; },
             classList: { toggle(name, enabled) { enabled ? elements[id].classes.add(name) : elements[id].classes.delete(name); } },
         };
@@ -29,9 +30,18 @@ const start = html.indexOf('        let lastAircraftList = [];');
 const end = html.indexOf('        let renderHitboxes = [];', start);
 assert.ok(start >= 0 && end > start);
 vm.runInContext(html.slice(start, end), context);
-assert.strictEqual(element('clock-utc').textContent, '18:35 UTC');
-assert.strictEqual(element('clock-aest').textContent, '04:35 AEST');
+assert.strictEqual(element('clock-utc').textContent, '18:35:00 UTC 16DEC26');
+assert.strictEqual(element('clock-aest').textContent, '05:35:00 AEDT 17DEC26');
 function run(code) { vm.runInContext(code, context); }
+for (const [iso, expected] of [
+    ['2026-06-16T18:35:09Z', '04:35:09 AEST 17JUN26'],
+    ['2026-10-03T15:59:59Z', '01:59:59 AEST 04OCT26'],
+    ['2026-10-03T16:00:00Z', '03:00:00 AEDT 04OCT26'],
+    ['2026-04-04T15:59:59Z', '02:59:59 AEDT 05APR26'],
+    ['2026-04-04T16:00:00Z', '02:00:00 AEST 05APR26'],
+]) {
+    assert.strictEqual(vm.runInContext(`formatUltraClock(new Date('${iso}'), 'Australia/Sydney')`, context), expected);
+}
 function colour(expected) {
     run('updateUltraStatus()');
     assert.strictEqual(element('ultra-status').style.color, expected);
@@ -61,8 +71,13 @@ assert.strictEqual(context.secondaryEntity, 'WPT_X');
 assert.strictEqual(element('btn-adsb-toggle').attributes['aria-pressed'], 'false');
 assert.match(html, /if \(adsbLayerVisible\) Object\.keys\(trailHistory\)/);
 assert.match(html, /if \(adsbLayerVisible\) planes\.forEach/);
-assert.match(html, /showIntentCoord && adsbLayerVisible/);
+assert.doesNotMatch(html, /showIntentCoord|toggleIntentCoord|btn-intent-coord/);
 assert.match(html, /renderTacticalScope\(lastAircraftList\)/);
 assert.match(html, /\['btn-landmarks-toggle', 'unclassified_waypoints'\]/);
-assert.match(html, /id="btn-acars-toggle"[^>]*disabled/);
+element('btn-acars-toggle').click({ currentTarget: element('btn-acars-toggle') });
+assert.strictEqual(element('btn-acars-toggle').attributes['aria-pressed'], 'true');
+assert.ok(element('btn-acars-toggle').classes.has('active'));
+element('btn-acars-toggle').click({ currentTarget: element('btn-acars-toggle') });
+assert.strictEqual(element('btn-acars-toggle').attributes['aria-pressed'], 'false');
+assert.ok(!element('btn-acars-toggle').classes.has('active'));
 console.log('ultra_overlay_regression: OK');

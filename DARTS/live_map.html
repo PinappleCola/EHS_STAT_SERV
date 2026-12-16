@@ -25,10 +25,6 @@
             transform: translateY(0); opacity: 1; visibility: visible;
             transition: transform 0.3s ease, opacity 0.3s ease, visibility 0s;
         }
-        .hud-top.osd-hidden {
-            transform: translateY(calc(-100% - 20px)); opacity: 0; visibility: hidden; pointer-events: none;
-            transition: transform 0.3s ease, opacity 0.3s ease, visibility 0s linear 0.3s;
-        }
         
         .hud-panel {
             background: rgba(3, 7, 18, 0.7); backdrop-filter: blur(4px);
@@ -221,38 +217,45 @@
 
         /* ULTRA overlay layout; the map and canvas remain full-screen. */
         .hud-top { position: absolute; inset: 0; display: block; pointer-events: none; }
-        .hud-top.osd-hidden { transform: none; opacity: 0; visibility: hidden; }
+        .hud-top.osd-hidden > :not(.brand),
+        .hud-top.menus-hidden .left-controls, .hud-top.menus-hidden .right-controls,
+        .hud-top.timeline-hidden .timeline,
+        body.osd-hidden #rx-config-modal, body.osd-hidden #audit-modal,
+        body.osd-hidden #audit-hud, body.osd-hidden #db-modal, body.osd-hidden #wpt-form,
+        body.osd-hidden #tag-config-modal, body.osd-hidden #vdl2-console,
+        body.osd-hidden #vdl2-message-popup { visibility: hidden !important; pointer-events: none !important; }
         .brand { position: absolute; top: 24px; left: 28px; display: flex; align-items: center; gap: 14px; color: #fff; text-shadow: 0 1px 4px #000; }
         .ultra-logo { font: italic 900 28pt/1 Posterama, 'Arial Black', sans-serif; }
-        .clocks { display: flex; flex-direction: column; font: bold 11px/1.3 Arial, sans-serif; white-space: nowrap; }
+        .clocks { display: flex; flex-direction: column; font: bold 13px/1.3 Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .left-controls, .right-controls { position: absolute; display: flex; flex-direction: column; gap: 5px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0; }
         .left-controls { left: 28px; top: 116px; max-height: calc(100vh - 220px); overflow-y: auto; }
         .right-controls { right: 28px; top: 28px; }
-        .left-controls .btn-action, .left-controls .select-button, .right-controls .btn-action { width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box; font: 9px/1.1 Arial, sans-serif; letter-spacing: 0; white-space: normal; text-align: center; }
+        .left-controls .btn-action, .left-controls .select-button, .right-controls > .btn-action { width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box; font: 9px/1.1 Arial, sans-serif; letter-spacing: 0; white-space: normal; text-align: center; }
         .left-controls .select-button { display: flex; align-items: center; justify-content: center; position: relative; background: rgba(15,23,42,.9); border: 1px solid #475569; border-radius: 3px; cursor: pointer; }
         .select-button select, .select-button input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0 !important; }
         .select-button:focus-within { outline: 2px solid #38bdf8; outline-offset: 2px; }
-        .right-controls .btn-action { min-height: 17px; }
-        .right-controls .btn-toggle { background: #e5e7eb; color: #111827; }
-        .right-controls .btn-toggle.active { background: #475569; color: #fff; }
-        .right-controls #btn-adsb-toggle.active, .right-controls #btn-network.active, .right-controls #btn-vdl2-toggle.active { background: #e5e7eb; color: #111827; }
-        .right-controls #btn-adsb-toggle:not(.active), .right-controls #btn-network:not(.active), .right-controls #btn-vdl2-toggle:not(.active) { background: #475569; color: #fff; }
+        .right-controls > .btn-action { min-height: 17px; }
+        .right-controls > .btn-toggle { background: #e5e7eb; color: #111827; }
+        .right-controls > .btn-toggle.active { background: #475569; color: #fff; }
+        .right-controls #btn-adsb-toggle.active, .right-controls #btn-network.active, .right-controls #btn-vdl2-toggle.active, .right-controls #btn-acars-toggle.active { background: #e5e7eb; color: #111827; }
+        .right-controls #btn-adsb-toggle:not(.active), .right-controls #btn-network:not(.active), .right-controls #btn-vdl2-toggle:not(.active), .right-controls #btn-acars-toggle:not(.active) { background: #475569; color: #fff; }
         .right-controls button:disabled { opacity: .5; cursor: not-allowed; }
         .control-gap { height: min(3vh, 30px); flex-shrink: 0; }
-        .utility-box { position: absolute; top: 246px; right: 28px; width: 180px; box-sizing: border-box; max-height: max(35px, min(27vh, calc(74vh - 354px))); overflow-y: auto; font-size: 11px; }
-        .utility-box summary { cursor: pointer; font-weight: bold; }
-        .utility-box[open] > :not(summary) { display: block; margin-top: 6px; max-width: 100%; }
+        .utility-box { position: relative; margin-top: 17px; width: 76px; font-size: 11px; }
+        .utility-box summary { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 76px; min-height: 18px; padding: 3px; border: 1px solid #475569; border-radius: 3px; background: rgba(15,23,42,.9); font: 9px/1.1 Arial, sans-serif; cursor: pointer; list-style: none; }
+        .utility-box summary::-webkit-details-marker { display: none; }
+        .utility-content { position: absolute; right: 0; top: calc(100% + 5px); width: 180px; box-sizing: border-box; max-height: max(80px, min(45vh, calc(100vh - 330px))); overflow-y: auto; }
+        .utility-content > * { display: block; margin-top: 6px; max-width: 100%; }
         .utility-box .utility-row { display: flex !important; gap: 3px; }
         .utility-box .utility-row .btn-action { min-width: 0; padding: 4px; }
         .utility-box .map-visual-control input { width: 100%; }
         .timeline { position: absolute; left: 28px; right: 28px; bottom: 18px; height: 70px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-        .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 10px; }
+        .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 12px; }
         .timeline .dual-slider { width: calc(100% - 24px); min-width: 0; height: 24px; margin: 0; }
         #vdl2-console { right: 28px; bottom: 100px; width: min(360px, calc(100vw - 56px)); max-height: 26vh; }
         @media (max-height: 650px) {
             .left-controls { top: 80px; max-height: calc(100vh - 170px); }
             .control-gap { height: 3px; }
-            .utility-box { top: 205px; }
             .timeline { height: 52px; bottom: 8px; }
             #vdl2-console { bottom: 68px; }
         }
@@ -274,7 +277,7 @@
         </div>
         <div class="left-controls hud-panel">
             <label class="select-button" title="Select basemap">MAP SELECT
-                <select id="map-style-dropdown" class="map-select" aria-label="Select basemap" disabled style="visibility: hidden; opacity: 0; pointer-events: none;">
+                <select id="map-style-dropdown" class="map-select" aria-label="Select basemap">
                     <option value="carto-dark">CARTO DARK</option>
                     <option value="carto-light">CARTO LIGHT</option>
                     <option value="carto-voyager">CARTO VOYAGER</option>
@@ -300,16 +303,16 @@
         <div class="right-controls hud-panel" aria-label="Map layers">
             <button id="btn-adsb-toggle" class="btn-action btn-toggle active" aria-pressed="true">ADS-B</button>
             <button id="btn-vdl2-toggle" class="btn-action btn-toggle" aria-pressed="false">VDL-M2</button>
-            <button id="btn-acars-toggle" class="btn-action btn-toggle" disabled title="ACARS layer is not yet available">ACARS</button>
+            <button id="btn-acars-toggle" class="btn-action btn-toggle" aria-pressed="false" title="ACARS layer placeholder">ACARS</button>
             <button id="btn-ifr-toggle" class="btn-action btn-toggle">IFR</button>
             <button id="btn-vfr-toggle" class="btn-action btn-toggle">VFR</button>
             <button id="btn-audit-layer-toggle" class="btn-action btn-toggle">AUDIT</button>
             <button id="btn-landmarks-toggle" class="btn-action btn-toggle">LANDMARKS</button>
             <button id="btn-airspace-toggle" class="btn-action btn-toggle">AERODROME</button>
             <button id="btn-network" class="btn-action btn-toggle">MAP</button>
-        </div>
-        <details class="utility-box hud-panel">
-            <summary>UTILITY</summary>
+            <details class="utility-box">
+                <summary>UTILITY</summary>
+                <div class="utility-content hud-panel">
             <span id="status-text" class="offline">STANDBY</span>
             <span id="radar-scale" class="scale-text">AUTO RNG</span>
             <label class="map-visual-control" for="map-brightness">MAP BRIGHTNESS
@@ -321,13 +324,14 @@
             <button id="btn-elem-toggle" class="btn-action btn-toggle">ELEMENT TOGGLE</button>
             <button id="btn-vdl2-console" class="btn-action btn-toggle" aria-pressed="false">VDL-2 CONSOLE</button>
             <button class="btn-action" onclick="showPerfOverlay=!showPerfOverlay">PERF</button>
-            <button id="btn-intent-coord" class="btn-action btn-toggle" onclick="toggleIntentCoord()">INTENT COORD</button>
             <div class="utility-row">
                 <button id="btn-rx-a" class="btn-action btn-rx-mode selected" onclick="setRxMode('A')">A-RX</button>
                 <button id="btn-rx-b" class="btn-action btn-rx-mode" onclick="setRxMode('B')">B-RX</button>
                 <button id="btn-rx-dual" class="btn-action btn-rx-mode" onclick="setRxMode('DUAL')">DUAL</button>
             </div>
-        </details>
+                </div>
+            </details>
+        </div>
         <div class="timeline hud-panel">
             <span id="trail-val" class="scale-text trail-readout">Δ 00:00:00 | 00:00:00 - 23:59:59</span>
             <div class="dual-slider">
@@ -527,14 +531,30 @@
             brand.style.color = colour;
             brand.setAttribute('aria-label', label);
         }
+        const clockFormatters = Object.fromEntries(['UTC', 'Australia/Sydney'].map(timeZone => [
+            timeZone, new Intl.DateTimeFormat('en-AU', {
+                timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+                day: '2-digit', month: 'short', year: '2-digit', timeZoneName: 'shortOffset',
+            })
+        ]));
+        function formatUltraClock(date, timeZone) {
+            const parts = Object.fromEntries(clockFormatters[timeZone].formatToParts(date).map(part => [part.type, part.value]));
+            const zone = timeZone === 'UTC' ? 'UTC' : ({ 'GMT+10': 'AEST', 'GMT+11': 'AEDT' }[parts.timeZoneName] || parts.timeZoneName);
+            return `${parts.hour}:${parts.minute}:${parts.second} ${zone} ${parts.day}${parts.month.slice(0, 3).toUpperCase()}${parts.year}`;
+        }
         function updateUltraClocks() {
             const now = new Date();
-            const format = date => `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
-            document.getElementById('clock-utc').textContent = `${format(now)} UTC`;
-            document.getElementById('clock-aest').textContent = `${format(new Date(now.getTime() + 10 * 3600000))} AEST`;
+            document.getElementById('clock-utc').textContent = formatUltraClock(now, 'UTC');
+            document.getElementById('clock-aest').textContent = formatUltraClock(now, 'Australia/Sydney');
         }
         updateUltraClocks();
         setInterval(updateUltraClocks, 1000);
+        document.getElementById('btn-acars-toggle').addEventListener('click', event => {
+            const button = event.currentTarget;
+            const active = button.getAttribute('aria-pressed') !== 'true';
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
         document.getElementById('btn-adsb-toggle').addEventListener('click', event => {
             adsbLayerVisible = !adsbLayerVisible;
             if (!adsbLayerVisible) {
@@ -1701,19 +1721,6 @@
         let perfCounters = { frames: 0, lastWsTime: 0, wsLatency: 0, renderMs: 0, aircraftCount: 0 };
         let showPerfOverlay = false;
 
-        // --- Intent Coord overlay state (BDS 4,2 FMS next waypoint) ---
-        let showIntentCoord = (() => {
-            try { return JSON.parse(localStorage.getItem('darts_intent_coord') || 'false'); } catch(e) { return false; }
-        })();
-        function toggleIntentCoord() {
-            showIntentCoord = !showIntentCoord;
-            localStorage.setItem('darts_intent_coord', JSON.stringify(showIntentCoord));
-            const btn = document.getElementById('btn-intent-coord');
-            if (btn) btn.classList.toggle('active', showIntentCoord);
-        }
-        // Apply initial button state (DOM is already ready at this point)
-        document.getElementById('btn-intent-coord').classList.toggle('active', showIntentCoord);
-
         const rCanvas = document.getElementById('radar-canvas');
         const mapContainer = document.getElementById('map-container');
         const rCtx = rCanvas.getContext('2d');
@@ -2108,10 +2115,6 @@
                 networkMode = 'ONLINE';
                 document.getElementById('btn-network').innerText = 'MAP';
                 document.getElementById('btn-network').className = 'btn-action btn-toggle active';
-                document.getElementById('map-style-dropdown').style.visibility = 'visible';
-                document.getElementById('map-style-dropdown').style.opacity = '1';
-                document.getElementById('map-style-dropdown').style.pointerEvents = 'auto';
-                document.getElementById('map-style-dropdown').disabled = false;
                 mapContainer.style.display = 'block';
                 
                 rCanvas.style.pointerEvents = 'auto'; 
@@ -2129,10 +2132,6 @@
                 networkMode = 'OFF-GRID';
                 document.getElementById('btn-network').innerText = 'MAP';
                 document.getElementById('btn-network').className = 'btn-action btn-toggle';
-                document.getElementById('map-style-dropdown').style.visibility = 'hidden';
-                document.getElementById('map-style-dropdown').style.opacity = '0';
-                document.getElementById('map-style-dropdown').style.pointerEvents = 'none';
-                document.getElementById('map-style-dropdown').disabled = true;
                 mapContainer.style.display = 'none';
                 rCanvas.style.boxShadow = 'inset 0 0 150px rgba(0,0,0,0.9)'; 
                 
@@ -2260,6 +2259,7 @@
         function setOsdVisible(visible) {
             osdVisible = !!visible;
             document.querySelector('.hud-top').classList.toggle('osd-hidden', !osdVisible);
+            document.body.classList.toggle('osd-hidden', !osdVisible);
         }
 
         function toggleOsd() {
@@ -3466,51 +3466,6 @@
                     }
                 });
 
-                // --- Intent Coord overlay (BDS 4,2 FMS next waypoint) ---
-                if (showIntentCoord && adsbLayerVisible) {
-                    planes.forEach(p => {
-                        if (typeof p.intent_wp_lat !== 'number' || typeof p.intent_wp_lon !== 'number') return;
-                        const renderPos = getRenderablePos(p);
-                        if (!renderPos) return;
-
-                        const acPt  = getCanvasPoint(renderPos.lat, renderPos.lon, R_CX, R_CY, ppd);
-                        const wptPt = getCanvasPoint(p.intent_wp_lat, p.intent_wp_lon, R_CX, R_CY, ppd);
-
-                        const isDimmed = ((lockedEntity || secondaryEntity) && p.icao !== lockedEntity && p.icao !== secondaryEntity && p.icao !== hoveredEntity);
-                        rCtx.globalAlpha = elementBrightness * (isDimmed ? 0.25 : 0.85);
-
-                        // Dotted line from aircraft to intent waypoint
-                        rCtx.beginPath();
-                        rCtx.moveTo(acPt.x, acPt.y);
-                        rCtx.lineTo(wptPt.x, wptPt.y);
-                        rCtx.strokeStyle = '#f59e0b';
-                        rCtx.lineWidth = 1.5;
-                        rCtx.setLineDash([5, 4]);
-                        rCtx.stroke();
-                        rCtx.setLineDash([]);
-
-                        // Diamond marker at intent waypoint
-                        const ds = 6;
-                        rCtx.beginPath();
-                        rCtx.moveTo(wptPt.x,      wptPt.y - ds);
-                        rCtx.lineTo(wptPt.x + ds, wptPt.y);
-                        rCtx.lineTo(wptPt.x,      wptPt.y + ds);
-                        rCtx.lineTo(wptPt.x - ds, wptPt.y);
-                        rCtx.closePath();
-                        rCtx.strokeStyle = '#f59e0b';
-                        rCtx.lineWidth = 1.5;
-                        rCtx.stroke();
-
-                        // Label: waypoint name (if available) or lat/lon
-                        const wptName = (p.intent_next_wp && p.intent_next_wp !== '----') ? p.intent_next_wp : `${p.intent_wp_lat.toFixed(2)},${p.intent_wp_lon.toFixed(2)}`;
-                        rCtx.font = "bold 9px 'B612 Mono', monospace";
-                        rCtx.fillStyle = '#f59e0b';
-                        rCtx.fillText(wptName, wptPt.x + ds + 3, wptPt.y + 3);
-
-                        rCtx.globalAlpha = elementBrightness;
-                    });
-                }
-
                 if (lockedEntity && secondaryEntity) {
                     const e1 = entityCache[lockedEntity];
                     const e2 = entityCache[secondaryEntity];
@@ -3848,7 +3803,7 @@
             perfCounters.aircraftCount = lastAircraftList.length;
             
             // Draw perf overlay (bottom-right, toggleable)
-            if (showPerfOverlay) {
+            if (showPerfOverlay && osdVisible) {
                 const pX = rCanvas.width - 200, pY = rCanvas.height - 80;
                 rCtx.fillStyle = 'rgba(3,7,18,0.85)';
                 rCtx.fillRect(pX, pY, 190, 70);
@@ -3882,7 +3837,7 @@
             if (e.ctrlKey || e.altKey || e.metaKey) return;
 
             const key = e.key.toLowerCase();
-            if (key !== 'm' && key !== 'n') return;
+            if (!['m', 'n', 'c', 't'].includes(key)) return;
 
             const target = e.target;
             if (target instanceof Element &&
@@ -3890,7 +3845,11 @@
 
             e.preventDefault();
             if (key === 'm') toggleOsd();
-            else toggleNightMode();
+            else if (key === 'n') toggleNightMode();
+            else if (osdVisible) {
+                const hud = document.querySelector('.hud-top');
+                hud.classList.toggle(key === 'c' ? 'menus-hidden' : 'timeline-hidden');
+            }
         });
 
         function openTagConfig() {

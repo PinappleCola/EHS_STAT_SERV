@@ -48,6 +48,7 @@ const context = vm.createContext({
     document: {
         getElementById: element,
         querySelector: () => element('hud'),
+        body: element('body'),
         documentElement: { style: { setProperty(name, value) { properties[name] = String(value); } } },
     },
     L: {
@@ -142,6 +143,14 @@ async function testModeChanges() {
     context.toggleNightMode();
     assert.strictEqual(properties['--night-map-brightness'], '1');
     assert.deepStrictEqual(state(), chosenState);
+    assert.strictEqual(vm.runInContext('networkMode', context), 'OFF-GRID');
+    element('map-style-dropdown').change({ target: { value: 'esri-imagery' } });
+    const offGridLayers = [...layers];
+    assert.strictEqual(offGridLayers.length, 1);
+    assert.ok(offGridLayers[0].url.includes('World_Imagery'), 'basemap selection works while map is off');
+    context.toggleMap();
+    assert.deepStrictEqual([...layers], offGridLayers, 'selected basemap remains active when map is enabled');
+    context.toggleMap();
     for (const name of ['osm', 'esri-imagery', 'carto-light', 'esri-topo', 'carto-voyager', 'carto-dark']) {
         element('map-style-dropdown').change({ target: { value: name } });
         assert.strictEqual(layers.size, name.startsWith('carto-') && name !== 'carto-voyager' ? 2 : 1);
