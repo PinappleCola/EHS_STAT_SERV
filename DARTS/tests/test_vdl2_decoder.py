@@ -63,11 +63,11 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual(command[1:], [
             "--rtlsdr", "0", "--bias", "1", "--gain", "50",
             "--correction", "0", "--msg-filter", "all,-avlc_s,-acars_nodata",
-            "--utc", "--output", "decoded:text:file:path=-",
-            "--output", "decoded:json:file:path=vdl2.json",
+            "--utc", "--output", "decoded:text:file:path=vdl2.txt",
+            "--output", "decoded:json:file:path=-",
             "136975000", "136925000", "136875000",
         ])
-        for key in ("text_path", "json_path", "diagnostics_path"):
+        for key in ("json_path", "diagnostics_path"):
             self.assertTrue(Path(status[key]).exists())
         self.assertTrue(status["running"])
         self.assertEqual(self.manager.feed_path, status["json_path"])
@@ -121,36 +121,47 @@ class DecoderTests(unittest.TestCase):
         self.assertIsNone(self.manager.feed_path)
         self.assertFalse(self.manager.status()["running"])
 
-    @unittest.skipIf(os.name == "nt", "POSIX executable fixture; Windows argument construction tested above")
     def test_real_process_feed_initial_message_and_restart_archives(self):
         self.executable.write_text(
-            f"#!{sys.executable}\n"
             "import json,time,sys\n"
-            "with open('vdl2.json','a') as f:\n"
-            " f.write(json.dumps({'vdl2':{'avlc':{}}})+'\\n');f.flush()\n"
-            "print('Human-readable message',flush=True)\n"
+            "args = sys.argv[1:]\n"
+            "outputs = [args[i+1] for i,x in enumerate(args) if x == '--output']\n"
+            "json_output = next(x for x in outputs if x.startswith('decoded:json:'))\n"
+            "text_output = next(x for x in outputs if x.startswith('decoded:text:'))\n"
+            "if text_output.endswith('path=-'):\n"
+            " print('Human-readable message',flush=True)\n"
+            "else:\n"
+            " with open('vdl2.txt','a') as f: f.write('Human-readable message\\n')\n"
             "print('Receiver ready',file=sys.stderr,flush=True)\n"
+            "record = json.dumps({'vdl2':{'avlc':{}}})+'\\n'\n"
+            "if json_output.endswith('path=-'):\n"
+            " print(record, end='', flush=True)\n"
+            "else:\n"
+            " with open('vdl2_20261217.json','a') as f: f.write(record)\n"
             "time.sleep(30)\n"
         )
-        self.executable.chmod(0o755)
         airport = self.root / "airports.JSON"
         airport.write_text("{}")
         feed = FEED.Vdl2JsonFeed(airport)
-        first = self.manager.start(self.config, feed.snapshot)
-        deadline = time.monotonic() + 5
-        frames = []
-        while time.monotonic() < deadline and not frames:
-            frames = feed.snapshot(first["json_path"])["frames"]
-            if not frames:
-                time.sleep(0.01)
-        self.assertEqual(len(frames), 1, "initial message must not be skipped")
-        self.assertTrue(self.manager.status()["running"])
-        self.manager.stop()
-        self.assertIn("Human-readable message", Path(first["text_path"]).read_text())
-        self.assertIn("Receiver ready", Path(first["diagnostics_path"]).read_text())
-        second = self.manager.start(self.config, feed.snapshot)
-        self.assertNotEqual(first["json_path"], second["json_path"])
-        self.assertTrue(Path(first["json_path"]).exists())
+        real_popen = subprocess.Popen
+        def launch_fixture(command, **kwargs):
+            return real_popen([sys.executable, str(self.executable), *command[1:]], **kwargs)
+        with mock.patch.object(DECODER.subprocess, "Popen", side_effect=launch_fixture):
+            first = self.manager.start(self.config, feed.snapshot)
+            deadline = time.monotonic() + 5
+            frames = []
+            while time.monotonic() < deadline and not frames:
+                frames = feed.snapshot(first["json_path"])["frames"]
+                if not frames:
+                    time.sleep(0.01)
+            self.assertEqual(len(frames), 1, "initial message must not be skipped")
+            self.assertTrue(self.manager.status()["running"])
+            self.manager.stop()
+            self.assertIn("Human-readable message", Path(first["text_path"]).read_text())
+            self.assertIn("Receiver ready", Path(first["diagnostics_path"]).read_text())
+            second = self.manager.start(self.config, feed.snapshot)
+            self.assertNotEqual(first["json_path"], second["json_path"])
+            self.assertTrue(Path(first["json_path"]).exists())
 
 
 class DecoderAPITests(unittest.TestCase):

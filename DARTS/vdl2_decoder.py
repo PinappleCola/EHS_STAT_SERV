@@ -127,8 +127,8 @@ class Vdl2Decoder:
                 "--bias", str(int(config["bias"])), "--gain", str(config["gain"]),
                 "--correction", str(config["correction_ppm"]),
                 "--msg-filter", config["msg_filter"], "--utc",
-                "--output", "decoded:text:file:path=-",
-                "--output", "decoded:json:file:path=vdl2.json",
+                "--output", "decoded:text:file:path=vdl2.txt",
+                "--output", "decoded:json:file:path=-",
                 *(str(round(value * 1_000_000)) for value in config["frequencies_mhz"]),
             ]
             self.session = {
@@ -139,10 +139,10 @@ class Vdl2Decoder:
             self.process = None
             prepare_feed(str(json_path))
             try:
-                with open(text_path, "xb") as text, open(diagnostics_path, "xb") as diagnostics:
+                with open(json_path, "ab") as json_output, open(diagnostics_path, "xb") as diagnostics:
                     self.process = subprocess.Popen(
                         command, cwd=directory, stdin=subprocess.DEVNULL,
-                        stdout=text, stderr=diagnostics, shell=False,
+                        stdout=json_output, stderr=diagnostics, shell=False,
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
             except OSError as exc:
