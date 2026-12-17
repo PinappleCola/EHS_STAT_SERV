@@ -163,13 +163,14 @@ including `--bias`.
 UTC-named session directory under the archive directory (default
 `DARTS/data/vdl2`; relative paths are resolved from `DARTS`):
 
-- `vdl2.txt`: human-readable dumpvdl2 output.
-- `vdl2.json`: decoded NDJSON consumed by the existing live map feed.
+- `vdl2.txt`: human-readable dumpvdl2 output (some builds may date-suffix it).
+- `vdl2.json`: decoded NDJSON from standard output, consumed by the live map.
 - `decoder.log`: startup diagnostics and errors, with its recent tail displayed
   in Decoder Manager.
 
-Each start creates new files without overwriting previous sessions. Archives
-are not automatically deleted or rotated during a session; monitor disk usage.
+Each start creates new files without overwriting previous sessions. HYPER does
+not automatically delete archives; monitor disk usage. Some dumpvdl2 builds
+may rotate their text output to a date-suffixed name.
 The full text and JSON are archived even though the console displays only its
 recent buffer. The reader is primed before launch so the initial frames are not
 skipped. A running process is not proof of RF reception: check diagnostics and
