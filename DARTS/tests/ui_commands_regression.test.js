@@ -23,6 +23,7 @@ function element(id) {
         buttons[id] = {
             style: {}, className: '', innerText: '', active: false,
             addEventListener(type, listener) { this[type] = listener; },
+            setAttribute(name, value) { this[name] = value; },
             classList: { toggle(name, active) { buttons[id].active = active; } },
         };
     }
@@ -87,28 +88,28 @@ for (const [command, buttonId, source] of [
 ]) {
     remote(command);
     assert.strictEqual(context.hiddenMapSources[source], true);
-    assert.strictEqual(element(buttonId).active, true);
+    assert.strictEqual(element(buttonId).active, false);
     element(buttonId).click();
     assert.strictEqual(context.hiddenMapSources[source], false);
-    assert.strictEqual(element(buttonId).active, false);
+    assert.strictEqual(element(buttonId).active, true);
     remote(command);
     remote(command);
     assert.strictEqual(context.hiddenMapSources[source], false);
-    assert.strictEqual(element(buttonId).active, false);
+    assert.strictEqual(element(buttonId).active, true);
 }
 
 remote('toggle_map');
-assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle active');
+assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle layer-button active');
 assert.strictEqual(element('btn-network').innerText, 'MAP');
 assert.strictEqual(context.mapContainer.style.display, 'block');
 assert.notStrictEqual(element('map-style-dropdown').disabled, true);
 element('btn-network').click();
-assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle');
+assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle layer-button');
 assert.strictEqual(context.mapContainer.style.display, 'none');
 assert.notStrictEqual(element('map-style-dropdown').disabled, true);
 remote('toggle_map');
 remote('toggle_map');
-assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle');
+assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle layer-button');
 
 for (const [command, span, min] of [
     ['span_30m', '30m', 1410], ['span_1h', '1h', 1380], ['span_2h', '2h', 1320],
@@ -124,7 +125,7 @@ for (const [command, span, min] of [
 }
 
 const sliderStart = liveMap.indexOf("        trailMin.addEventListener('input'");
-const sliderEnd = liveMap.indexOf('        function applyTimecodeInput', sliderStart);
+const sliderEnd = liveMap.indexOf('        let sliderLabelTimer', sliderStart);
 vm.runInNewContext(liveMap.slice(sliderStart, sliderEnd), context);
 context.trailMin.input();
 assert.strictEqual(reports.at(-1).state.activeSpan, null, 'manual slider input deselects the span radio group');
@@ -146,7 +147,7 @@ remote('toggle_osd');
 assert.strictEqual(reports.at(-1).state.osdVisible, true);
 assert.ok(!hud.classes.has('osd-hidden'));
 remote('unknown');
-assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle');
+assert.strictEqual(element('btn-network').className, 'btn-action btn-toggle layer-button');
 
 class KeyboardTarget {
     constructor(tagName = 'DIV', parent = null, isContentEditable = false) {

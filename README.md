@@ -138,14 +138,14 @@ See `DARTS/SOUND_FILES/README.md` for the current ID map and duplicate-file beha
 
 ## Live map controls
 
-The ULTRA clocks show UTC and Sydney time, switching between AEST and AEDT automatically. Press **M** to hide or restore the overlays while keeping the logo and clocks visible, **C** to toggle the side menus, and **T** to toggle the timeline. These shortcuts do not activate while typing in a field. **ACARS** is a visual placeholder and does not yet display data.
+The ULTRA clocks show ZULU and Sydney time, switching between AEST and AEDT automatically. Press **M** to hide or restore the overlays while keeping the logo and clocks visible, **C** to toggle the side menus, and **T** to toggle the timeline. These shortcuts do not activate while typing in a field. **ACARS** is a visual placeholder and does not yet display data.
 
 ## VDL2 live console
 
 In the live map, open **DECODER MNGR**, enter the full path to DumpVDL2's
 newline-delimited JSON file under **VDL2 JSON FEED**, and select **SAVE**.
 The path is persisted as `vdl2_json_path`. Use **VDL-M2** to show or hide map
-elements and **UTILITY → VDL-2 CONSOLE** to independently show or hide the
+elements and **VDL-M2 CONSOLE** to independently show or hide the
 console; reading continues while either is hidden.
 
 The reader starts at the end of the file and polls for newly appended frames
@@ -281,6 +281,16 @@ not modify ADS-B aircraft state, but the server and browser still share CPU
 resources, so high message volumes can affect responsiveness.
 
 ## Configuration (`DARTS/runtime_config.json`)
+
+The ULTRA logo and clocks use `NO_SERVER_COLOUR`, `SERVER_NO_DATA_COLOUR`,
+and `SERVER_ACTIVE_DATA_COLOUR` for disconnection, a connected server without
+recent ADS-B data, and active ADS-B data respectively. TCAS RA remains red.
+`TIME_FONT` changes the clock font only; `TOGGLE_BUTTON_FONT` changes the side
+buttons. Both default to `Hornet Display`, which must be installed locally (a
+sans-serif fallback is used otherwise). Set `OFF_TOGGLE_FILL_COLOUR`,
+`OFF_TOGGLE_FONT_COLOUR`, `ON_TOGGLE_FILL_COLOUR`, and `ON_TOGGLE_FONT_COLOUR`
+to customize the side-button colors. Receiver A/B text retains its status colors.
+Colors accept `#RGB` or `#RRGGBB`. Restart DARTS after editing these settings.
 
 | Key | Default (Windows) | Default (Pi/Linux) | Description |
 |-----|------------------|--------------------|-------------|
