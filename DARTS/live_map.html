@@ -399,7 +399,47 @@
                 </div>
             </div>
             <div class="rx-receiver-block">
-                <div class="rx-receiver-title">VDL2 JSON FEED</div>
+                <div class="rx-receiver-title">DUMPVDL2 LAUNCHER (RTL-SDR)</div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-executable">EXE</label>
+                    <input id="vdl2-executable" class="rx-input" type="text" placeholder="C:\dumpvdl2\dumpvdl2.exe">
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-archive-dir">LOGS</label>
+                    <input id="vdl2-archive-dir" class="rx-input" type="text" placeholder="data/vdl2">
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-device">DEVICE</label>
+                    <input id="vdl2-device" class="rx-input" type="text" value="0">
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-gain">GAIN</label>
+                    <input id="vdl2-gain" class="rx-input" type="number" min="-10" max="60" step="any" value="50">
+                    <label><input id="vdl2-bias" type="checkbox" checked> BIAS-T</label>
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-correction">PPM</label>
+                    <input id="vdl2-correction" class="rx-input" type="number" min="-1000" max="1000" step="any" value="0">
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-frequencies">MHz</label>
+                    <input id="vdl2-frequencies" class="rx-input" type="text" value="136.975, 136.925, 136.875">
+                </div>
+                <div class="rx-input-row">
+                    <label class="rx-input-label" for="vdl2-filter">FILTER</label>
+                    <input id="vdl2-filter" class="rx-input" type="text" value="all,-avlc_s,-acars_nodata">
+                </div>
+                <div class="rx-btn-row">
+                    <button id="vdl2-decoder-save" class="btn-rx-connect" onclick="controlVdl2Decoder('save')">SAVE SETTINGS</button>
+                    <button id="vdl2-decoder-start" class="btn-rx-connect" onclick="controlVdl2Decoder('start')">START</button>
+                    <button id="vdl2-decoder-stop" class="btn-rx-reset" onclick="controlVdl2Decoder('stop')">STOP</button>
+                </div>
+                <div id="vdl2-decoder-action-status" class="vdl2-config-status"></div>
+                <pre id="vdl2-decoder-status" class="rx-console-output">Checking decoder status...</pre>
+                <div class="vdl2-config-status">Each START saves these settings and creates paired text/JSON archives. Paths are on the server PC. Only HYPER's decoder is stopped. BIAS-T supplies antenna power; enable it only for a compatible setup.</div>
+            </div>
+            <div class="rx-receiver-block">
+                <div class="rx-receiver-title">EXTERNAL VDL2 JSON FEED (OPTIONAL)</div>
                 <div class="rx-input-row">
                     <span class="rx-input-label" style="width:60px;">FILE</span>
                     <input id="vdl2-json-path" class="rx-input" type="text" placeholder="C:\path\to\vdl2_data.json">
@@ -866,6 +906,101 @@
                     if (cfg.receiver_b.baud) document.getElementById('rx-b-baud').value = cfg.receiver_b.baud;
                 }
             } catch(e) { /* server not yet up */ }
+        }
+
+        function readVdl2DecoderSettings() {
+            const numberValue = id => {
+                const text = document.getElementById(id).value.trim();
+                if (!text || !Number.isFinite(Number(text))) throw new Error(`${id} requires a number`);
+                return Number(text);
+            };
+            const frequencies = document.getElementById('vdl2-frequencies').value.trim();
+            if (!frequencies) throw new Error('Enter at least one frequency in MHz');
+            return {
+                executable: document.getElementById('vdl2-executable').value.trim(),
+                archive_dir: document.getElementById('vdl2-archive-dir').value.trim(),
+                device: document.getElementById('vdl2-device').value.trim(),
+                gain: numberValue('vdl2-gain'),
+                bias: document.getElementById('vdl2-bias').checked,
+                correction_ppm: numberValue('vdl2-correction'),
+                frequencies_mhz: frequencies.split(/[\s,]+/).map(value => {
+                    if (!Number.isFinite(Number(value))) throw new Error('Frequencies must be numbers in MHz');
+                    return Number(value);
+                }),
+                msg_filter: document.getElementById('vdl2-filter').value.trim(),
+            };
+        }
+
+        let vdl2DecoderBusy = false;
+        let vdl2DecoderRunning = false;
+        function showVdl2DecoderStatus(status) {
+            vdl2DecoderRunning = status.running;
+            const text = [
+                status.running ? `RUNNING (PID ${status.pid})` : status.state.toUpperCase().replace(/_/g, ' '),
+                status.error,
+                status.text_path ? `Text: ${status.text_path}` : '',
+                status.json_path ? `JSON: ${status.json_path}` : '',
+                status.diagnostics_path ? `Diagnostics: ${status.diagnostics_path}` : '',
+                status.diagnostics,
+            ].filter(Boolean).join('\n');
+            document.getElementById('vdl2-decoder-status').textContent = text;
+            document.getElementById('vdl2-decoder-save').disabled = status.running || vdl2DecoderBusy;
+            document.getElementById('vdl2-decoder-start').disabled = status.running || vdl2DecoderBusy;
+            document.getElementById('vdl2-decoder-stop').disabled = !status.running || vdl2DecoderBusy;
+        }
+
+        async function pollVdl2Decoder(loadSettings = false) {
+            if (vdl2DecoderBusy) return;
+            try {
+                const response = await fetch(`${HTTP_API}/api/vdl2-decoder`, {cache: 'no-store'});
+                const result = await response.json();
+                if (!response.ok || result.error) throw new Error(result.error || `HTTP ${response.status}`);
+                if (loadSettings) {
+                    const config = result.config;
+                    for (const [id, key] of [
+                        ['executable', 'executable'], ['archive-dir', 'archive_dir'], ['device', 'device'],
+                        ['gain', 'gain'], ['correction', 'correction_ppm'], ['filter', 'msg_filter'],
+                    ]) document.getElementById(`vdl2-${id}`).value = config[key];
+                    document.getElementById('vdl2-bias').checked = config.bias;
+                    document.getElementById('vdl2-frequencies').value = config.frequencies_mhz.join(', ');
+                }
+                showVdl2DecoderStatus(result.status);
+            } catch (error) {
+                document.getElementById('vdl2-decoder-status').textContent = `Decoder status unavailable: ${error.message}`;
+            }
+        }
+
+        async function controlVdl2Decoder(action) {
+            if (vdl2DecoderBusy) return;
+            const output = document.getElementById('vdl2-decoder-action-status');
+            vdl2DecoderBusy = true;
+            for (const id of ['save', 'start', 'stop']) document.getElementById(`vdl2-decoder-${id}`).disabled = true;
+            output.textContent = `${action.toUpperCase()}...`;
+            try {
+                const request = {action};
+                if (action !== 'stop') request.config = readVdl2DecoderSettings();
+                const response = await fetch(`${HTTP_API}/api/vdl2-decoder`, {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(request),
+                });
+                const result = await response.json();
+                if (!response.ok || result.error) throw new Error(result.error || `HTTP ${response.status}`);
+                showVdl2DecoderStatus(result.status);
+                output.textContent = action === 'save' ? 'Settings saved.' :
+                    action === 'start' ? 'Launch requested. Check decoder status and incoming frames below.' : 'Decoder stopped; archives retained.';
+                if (action === 'start') {
+                    document.getElementById('vdl2-json-path').value = result.status.json_path;
+                    await pollVdl2Feed();
+                }
+            } catch (error) {
+                output.textContent = `${action.toUpperCase()} failed: ${error.message}`;
+            } finally {
+                vdl2DecoderBusy = false;
+                await pollVdl2Decoder();
+                document.getElementById('vdl2-decoder-save').disabled = vdl2DecoderRunning;
+                document.getElementById('vdl2-decoder-start').disabled = vdl2DecoderRunning;
+                document.getElementById('vdl2-decoder-stop').disabled = !vdl2DecoderRunning;
+            }
         }
 
         async function loadVdl2Config() {
@@ -1604,6 +1739,8 @@
 
         // Init on load, then poll status every 500ms
         initRxConfig();
+        pollVdl2Decoder(true);
+        setInterval(pollVdl2Decoder, 2000);
         loadVdl2Config();
         pollVdl2Feed();
         setInterval(pollVdl2Feed, 1000);

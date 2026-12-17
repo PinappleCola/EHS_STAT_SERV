@@ -363,13 +363,13 @@ class Vdl2JsonFeed:
             with open(self.airport_path, encoding="utf-8-sig") as lookup_file:
                 lookup = json.load(lookup_file)
             if not isinstance(lookup, dict):
-                raise ValueError("expected an object keyed by four-letter ICAO airport codes")
+                raise ValueError("expected an object keyed by four-character airport identifiers")
             for code, airport in lookup.items():
-                if not re.fullmatch(r"[A-Z]{4}", code) or not isinstance(airport, dict):
+                if not re.fullmatch(r"[A-Z0-9_]{4}", code) or not isinstance(airport, dict):
                     raise ValueError(f"invalid airport entry: {code!r}")
                 if airport.get("icao", code) != code:
                     raise ValueError(f"ICAO field does not match airport key: {code}")
-            self.airport_codes = frozenset(lookup)
+            self.airport_codes = frozenset(code for code in lookup if re.fullmatch(r"[A-Z]{4}", code))
             self.airport_lookup_error = ""
         except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             if isinstance(exc, OSError):
