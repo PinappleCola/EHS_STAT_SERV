@@ -25,11 +25,18 @@ import re
 import os
 import http.server
 import uuid
+import tempfile
+import ipaddress
+import subprocess
 from urllib.parse import urlparse, parse_qs
 try:
     from vdl2_feed import Vdl2JsonFeed
 except ImportError:
     from DARTS.vdl2_feed import Vdl2JsonFeed
+try:
+    from vdl2_decoder import DEFAULT_DECODER_CONFIG, Vdl2Decoder, validate_decoder_config
+except ImportError:
+    from DARTS.vdl2_decoder import DEFAULT_DECODER_CONFIG, Vdl2Decoder, validate_decoder_config
 try:
     from trail_export3d import TRAIL_TELEMETRY_COLUMNS, Export3DStore, build_geojson3d, stream_geojson3d, parse_daily_time, run_daily_exports, next_scheduled_run, previous_scheduled_run
 except ImportError:
@@ -1650,10 +1657,31 @@ RX_MODE = RUNTIME_CONFIG["rx_mode"]
 RECEIVER_A_CONFIG = RUNTIME_CONFIG["receiver_a"]
 RECEIVER_B_CONFIG = RUNTIME_CONFIG["receiver_b"]
 VDL2_FEED = Vdl2JsonFeed()
+VDL2_DECODER = Vdl2Decoder(BASE_DIR)
+
+
+def get_vdl2_feed_path():
+    return VDL2_DECODER.feed_path or RUNTIME_CONFIG.get("vdl2_json_path", "")
+
+
+def save_vdl2_runtime_config(updates):
+    config = {**RUNTIME_CONFIG, **updates}
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(CONFIG_PATH),
+                                         encoding="utf-8", delete=False) as config_file:
+            temp_path = config_file.name
+            json.dump(config, config_file, indent=4)
+        os.replace(temp_path, CONFIG_PATH)
+    finally:
+        if temp_path and os.path.exists(temp_path):
+            os.unlink(temp_path)
+    RUNTIME_CONFIG.update(updates)
 
 
 def get_vdl2_feed_snapshot():
-    return VDL2_FEED.snapshot(RUNTIME_CONFIG.get("vdl2_json_path", ""))
+    with VDL2_DECODER.lock:
+        return VDL2_FEED.snapshot(get_vdl2_feed_path())
 
 # ==========================================
 # --- DARTS HTTP API SERVER (field registry + grid config) ---
@@ -1662,6 +1690,24 @@ def get_vdl2_feed_snapshot():
 # ==========================================
 class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
     """Lightweight HTTP handler serving field registry and grid config endpoints."""
+
+    def _allow_decoder_control(self):
+        origin = self.headers.get("Origin")
+        allowed_hosts = ("localhost", "127.0.0.1", "::1")
+        try:
+            host = urlparse(f"//{self.headers.get('Host', '')}").hostname
+            permitted = (ipaddress.ip_address(self.client_address[0]).is_loopback
+                         and host in allowed_hosts
+                         and (origin is None or (
+                             urlparse(origin).scheme in ("http", "https")
+                             and urlparse(origin).hostname in allowed_hosts)))
+        except ValueError:
+            permitted = False
+        if not permitted:
+            self._send_json({"error": "Open the map at http://localhost:"
+                             f"{HTTP_PORT}/map on the server PC to control dumpvdl2"}, status=403)
+            return False
+        return True
 
     def log_message(self, msg_format, *args):
         # Log 4xx/5xx only; suppress noisy 200/OPTIONS to keep console clean.
@@ -1817,6 +1863,8 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                 print(f"ERROR: manual 3D export download disconnected: {filename}")
 
     def do_OPTIONS(self):
+        if urlparse(self.path).path == "/api/vdl2-decoder" and not self._allow_decoder_control():
+            return
         self.send_response(200)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -1865,12 +1913,20 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                     or not math.isfinite(label_scale) or not 0.5 <= label_scale <= 3):
                 label_scale = 1
             self._send_json({
-                "json_path": RUNTIME_CONFIG.get("vdl2_json_path", ""),
+                "json_path": get_vdl2_feed_path(),
                 "position_label_scale": label_scale,
                 "position_data_colour": normalize_vdl2_position_data_colour(
                     RUNTIME_CONFIG.get("vdl2_position_data_colour")
                 ),
             })
+        elif path == "/api/vdl2-decoder":
+            if not self._allow_decoder_control():
+                return
+            with VDL2_DECODER.lock:
+                self._send_json({
+                    "config": RUNTIME_CONFIG.get("vdl2_decoder", DEFAULT_DECODER_CONFIG),
+                    "status": VDL2_DECODER.status(),
+                })
         elif path == "/api/vdl2-feed":
             self._send_json(get_vdl2_feed_snapshot())
         elif path == "/api/rx-status":
@@ -1983,6 +2039,36 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
             colour_b = max(0, min(255, colour_b))
             save_audit_point_config(point_name, outer_nm, inner_nm, colour_r, colour_g, colour_b)
             self._send_json({"ok": True, "point_name": point_name})
+        elif path == "/api/vdl2-decoder":
+            if not self._allow_decoder_control():
+                return
+            if self.headers.get_content_type() != "application/json":
+                self._send_json({"error": "Content-Type must be application/json"}, status=400)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 16384:
+                    raise ValueError("Decoder request must contain at most 16384 bytes")
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict) or data.get("action") not in ("save", "start", "stop"):
+                    raise ValueError("action must be save, start, or stop")
+                with VDL2_DECODER.lock:
+                    if data["action"] == "stop":
+                        state = VDL2_DECODER.stop()
+                    else:
+                        if VDL2_DECODER.status()["running"]:
+                            raise RuntimeError("Stop HYPER's dumpvdl2 before changing its settings")
+                        config = validate_decoder_config(data.get("config"))
+                        save_vdl2_runtime_config({"vdl2_decoder": config})
+                        state = (VDL2_DECODER.start(config, VDL2_FEED.snapshot)
+                                 if data["action"] == "start" else VDL2_DECODER.status())
+                    self._send_json({"ok": True, "status": state})
+            except (ValueError, UnicodeDecodeError) as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, status=409)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self._send_json({"error": f"Decoder operation failed: {exc}"}, status=500)
         elif path == "/api/vdl2-config":
             try:
                 length = int(self.headers.get("Content-Length", 0))
@@ -1994,13 +2080,16 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
             if not isinstance(json_path, str) or len(json_path) > 2048:
                 self._send_json({"error": "json_path must be a string of at most 2048 characters"}, status=400)
                 return
-            old_path = RUNTIME_CONFIG.get("vdl2_json_path", "")
-            RUNTIME_CONFIG["vdl2_json_path"] = json_path.strip()
             try:
-                with open(CONFIG_PATH, "w") as config_file:
-                    json.dump(RUNTIME_CONFIG, config_file, indent=4)
+                with VDL2_DECODER.lock:
+                    if VDL2_DECODER.status()["running"]:
+                        raise RuntimeError("Stop HYPER's dumpvdl2 before selecting an external JSON feed")
+                    save_vdl2_runtime_config({"vdl2_json_path": json_path.strip()})
+                    VDL2_DECODER.select_external_feed()
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, status=409)
+                return
             except OSError as exc:
-                RUNTIME_CONFIG["vdl2_json_path"] = old_path
                 self._send_json({"error": f"Failed to persist VDL2 path: {exc}"}, status=500)
                 return
             self._send_json({"ok": True, "json_path": RUNTIME_CONFIG["vdl2_json_path"]})
@@ -5479,3 +5568,5 @@ if __name__ == "__main__":
     threading.Thread(target=run_waypoint_scoring_monitor, daemon=True).start()
     try: asyncio.run(main())
     except KeyboardInterrupt: print(f"\n{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Shutting down Tactical Matrix...{ANSI.RESET}")
+    finally:
+        VDL2_DECODER.stop()

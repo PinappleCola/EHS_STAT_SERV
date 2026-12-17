@@ -142,6 +142,53 @@ The ULTRA clocks show ZULU and Sydney time, switching between AEST and AEDT auto
 
 ## VDL2 live console
 
+### Launching dumpvdl2 from HYPER
+
+Open **DECODER MNGR** and use **DUMPVDL2 LAUNCHER (RTL-SDR)** to enter the full
+path to your installed `dumpvdl2.exe` (Windows) or `dumpvdl2` (Linux/macOS).
+The executable runs on the PC hosting the Python server, not the browser PC.
+This launcher uses the existing native executable; it does not install drivers,
+compile dumpvdl2, or invoke WSL.
+
+The initial settings match the working Nooelec RTL-SDR command: device `0`,
+gain `50`, bias-T enabled, filter `all,-avlc_s,-acars_nodata`, UTC, and
+`136.975, 136.925, 136.875` MHz. Device can also be an RTL-SDR serial number.
+Gain, bias-T, PPM correction, frequencies, filter, executable and archive directory
+are editable. **Bias-T supplies antenna power: leave it enabled only for a
+compatible antenna setup.** The installed build must support these switches,
+including `--bias`.
+
+**SAVE SETTINGS** persists settings under `vdl2_decoder` in
+`DARTS/runtime_config.json`. **START** saves and launches them, creating a unique
+UTC-named session directory under the archive directory (default
+`DARTS/data/vdl2`; relative paths are resolved from `DARTS`):
+
+- `vdl2.txt`: human-readable dumpvdl2 output.
+- `vdl2.json`: decoded NDJSON consumed by the existing live map feed.
+- `decoder.log`: startup diagnostics and errors, with its recent tail displayed
+  in Decoder Manager.
+
+Each start creates new files without overwriting previous sessions. Archives
+are not automatically deleted or rotated during a session; monitor disk usage.
+The full text and JSON are archived even though the console displays only its
+recent buffer. The reader is primed before launch so the initial frames are not
+skipped. A running process is not proof of RF reception: check diagnostics and
+incoming frames. Exit codes and failures are displayed rather than silently
+restarting the decoder.
+
+**STOP** terminates only the process HYPER started; an unresponsive process is
+killed after five seconds. Archives remain available. Stop before changing
+settings or selecting an external feed, and stop an independently launched
+decoder yourself if it already owns the receiver. Normal HYPER shutdown also
+stops its managed decoder. HYPER never auto-launches a decoder on startup.
+For launch controls, open the server-hosted map at
+`http://localhost:8766/map` (or your configured HTTP port) on the server PC.
+Remote browser origins and standalone `file://` pages cannot control native
+processes; the existing external-file feed still works as before. No shell
+command or unrestricted extra-argument field is used.
+
+### Using an independently launched decoder
+
 In the live map, open **DECODER MNGR**, enter the full path to DumpVDL2's
 newline-delimited JSON file under **VDL2 JSON FEED**, and select **SAVE**.
 The path is persisted as `vdl2_json_path`. Use **VDL-M2** to show or hide map
@@ -252,8 +299,8 @@ These markers are independent of ADS-B positions and do not alter its tracks.
 
 ### VDL2 airport lookup
 
-Place `airports.JSON` (case-sensitive filename on Linux) in the `DARTS`
-directory as a JSON object keyed by four-letter ICAO codes, for example:
+The bundled airport database is `DARTS/airports.JSON` (case-sensitive filename
+on Linux), a JSON object keyed by four-character airport identifiers, for example:
 
 ```json
 {
@@ -261,6 +308,11 @@ directory as a JSON object keyed by four-letter ICAO codes, for example:
   "YPAD": {"icao": "YPAD", "name": "Adelaide Airport"}
 }
 ```
+
+The full database retains local identifiers containing digits or underscores,
+but only four-letter alphabetic codes are used for automatic ICAO matching.
+The bundled Australian IFR waypoints are in `DARTS/IFR_WAYPOINTS.geojson`.
+Update these files inside `DARTS`, not at the repository root.
 
 Additional fields such as IATA code, coordinates, city, and timezone are
 accepted but are not used for matching. Each newly received VDL2 message is

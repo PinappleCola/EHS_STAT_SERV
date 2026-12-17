@@ -80,6 +80,24 @@ class Vdl2FeedRegressionTests(unittest.TestCase):
         self.assertEqual(snapshot["airport_lookup_error"], "")
         self.assertEqual(self.feed.snapshot("")["frame_airports"], [])
 
+    def test_airport_database_retains_non_icao_identifiers_without_matching_them(self):
+        lookup = {
+            "YSSY": {"icao": "YSSY"},
+            "00AK": {"icao": "00AK"},
+            "EK_2": {"icao": "EK_2"},
+        }
+        self.airport_path.write_text(json.dumps(lookup))
+        initial = self.feed.snapshot(str(self.feed_path))
+        self.assertEqual(initial["airport_lookup_error"], "")
+        self.assertEqual(self.feed.airport_codes, frozenset({"YSSY"}))
+        record = self._rsi_record()
+        record["vdl2"]["avlc"]["acars"]["msg_text"] = "YSSY 00AK EK_2"
+        with self.feed_path.open("a") as output:
+            output.write(json.dumps(record) + "\n")
+        snapshot = self.feed.snapshot(str(self.feed_path))
+        self.assertEqual(snapshot["frame_airports"], [["YSSY"]])
+        self.assertEqual(json.loads(self.airport_path.read_text()), lookup)
+
     def test_airport_lookup_errors_do_not_interrupt_vdl2_and_recover(self):
         self.airport_path.unlink()
         missing = self.feed.snapshot(str(self.feed_path))
