@@ -85,9 +85,7 @@
         .dual-slider input[type=range] { position: absolute; width: 100%; top: 50%; transform: translateY(-50%); pointer-events: none; background: transparent; appearance: none; -webkit-appearance: none; z-index: 2; margin: 0; }
         .dual-slider input[type=range]::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; height: 20px; width: 20px; border-radius: 4px; background: #38bdf8; border: 1px solid #0ea5e9; cursor: pointer; box-shadow: 0 0 7px rgba(56, 189, 248, 0.9); }
         .dual-slider input[type=range]::-moz-range-thumb { pointer-events: auto; height: 20px; width: 20px; border-radius: 4px; background: #38bdf8; border: 1px solid #0ea5e9; cursor: pointer; box-shadow: 0 0 7px rgba(56, 189, 248, 0.9); }
-        .trail-window-label { font-size: 0.8em; color: #64748b; margin-right: 4px; height: 30px; display: inline-flex; align-items: center; }
         .trail-readout { min-width: 316px; width: 316px; height: 30px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; letter-spacing: 0.4px; margin-left: 8px; }
-        .timecode-input { width: 84px; height: 30px; background:#030712; color:#e2e8f0; border:1px solid #334155; border-radius:3px; padding:3px 6px; font-size:0.76em; font-family:'B612 Mono', 'Consolas', 'Courier New', monospace; font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; box-sizing: border-box; }
 
         #db-modal {
             display: none; position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
@@ -218,7 +216,7 @@
         /* ULTRA overlay layout; the map and canvas remain full-screen. */
         .hud-top { position: absolute; inset: 0; display: block; pointer-events: none; }
         .hud-top.osd-hidden > :not(.brand),
-        .hud-top.menus-hidden .left-controls, .hud-top.menus-hidden .right-controls,
+        .hud-top.menus-hidden .left-controls, .hud-top.menus-hidden .right-controls, .hud-top.menus-hidden .map-luma,
         .hud-top.timeline-hidden .timeline,
         body.osd-hidden #rx-config-modal, body.osd-hidden #audit-modal,
         body.osd-hidden #audit-hud, body.osd-hidden #db-modal, body.osd-hidden #wpt-form,
@@ -226,29 +224,34 @@
         body.osd-hidden #vdl2-message-popup { visibility: hidden !important; pointer-events: none !important; }
         .brand { position: absolute; top: 24px; left: 28px; display: flex; align-items: center; gap: 14px; color: #fff; text-shadow: 0 1px 4px #000; }
         .ultra-logo { font: italic 900 28pt/1 Posterama, 'Arial Black', sans-serif; }
-        .clocks { display: flex; flex-direction: column; font: bold 13px/1.3 Arial, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .clocks { display: flex; flex-direction: column; font: bold 13px/1.3 var(--time-font, 'Hornet Display'), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .left-controls, .right-controls { position: absolute; display: flex; flex-direction: column; gap: 5px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0; }
         .left-controls { left: 28px; top: 116px; max-height: calc(100vh - 220px); overflow-y: auto; }
         .right-controls { right: 28px; top: 28px; }
-        .left-controls .btn-action, .left-controls .select-button, .right-controls > .btn-action { width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box; font: 9px/1.1 Arial, sans-serif; letter-spacing: 0; white-space: normal; text-align: center; }
-        .left-controls .select-button { display: flex; align-items: center; justify-content: center; position: relative; background: rgba(15,23,42,.9); border: 1px solid #475569; border-radius: 3px; cursor: pointer; }
+        .left-controls .btn-action, .left-controls .select-button, .right-controls > .btn-action {
+            width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box;
+            font: 9px/1.1 var(--toggle-font, 'Hornet Display'), sans-serif;
+            letter-spacing: 0; white-space: normal; text-align: center;
+            background: var(--toggle-off-fill, #475569); color: var(--toggle-off-text, #ffffff);
+            border: 1px solid #475569; box-shadow: none;
+        }
+        .right-controls { max-height: calc(100vh - 180px); overflow-y: auto; }
+        .right-controls > .layer-button { min-height: 17px; }
+        .left-controls .btn-toggle.active, .right-controls > .btn-toggle.active,
+        .right-controls > .btn-rx-mode.selected {
+            background: var(--toggle-on-fill, #e5e7eb); color: var(--toggle-on-text, #111827);
+            border-color: #475569; box-shadow: none;
+        }
+        .right-controls > .btn-rx-mode.rx-status-offline { color: #f87171; }
+        .right-controls > .btn-rx-mode.rx-status-idle { color: #f59e0b; }
+        .right-controls > .btn-rx-mode.rx-status-active { color: #4ade80; }
+        .left-controls .select-button { display: flex; align-items: center; justify-content: center; position: relative; border-radius: 3px; cursor: pointer; }
         .select-button select, .select-button input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0 !important; }
         .select-button:focus-within { outline: 2px solid #38bdf8; outline-offset: 2px; }
-        .right-controls > .btn-action { min-height: 17px; }
-        .right-controls > .btn-toggle { background: #e5e7eb; color: #111827; }
-        .right-controls > .btn-toggle.active { background: #475569; color: #fff; }
-        .right-controls #btn-adsb-toggle.active, .right-controls #btn-network.active, .right-controls #btn-vdl2-toggle.active, .right-controls #btn-acars-toggle.active { background: #e5e7eb; color: #111827; }
-        .right-controls #btn-adsb-toggle:not(.active), .right-controls #btn-network:not(.active), .right-controls #btn-vdl2-toggle:not(.active), .right-controls #btn-acars-toggle:not(.active) { background: #475569; color: #fff; }
-        .right-controls button:disabled { opacity: .5; cursor: not-allowed; }
         .control-gap { height: min(3vh, 30px); flex-shrink: 0; }
-        .utility-box { position: relative; margin-top: 17px; width: 76px; font-size: 11px; }
-        .utility-box summary { box-sizing: border-box; display: flex; justify-content: center; align-items: center; width: 76px; min-height: 18px; padding: 3px; border: 1px solid #475569; border-radius: 3px; background: rgba(15,23,42,.9); font: 9px/1.1 Arial, sans-serif; cursor: pointer; list-style: none; }
-        .utility-box summary::-webkit-details-marker { display: none; }
-        .utility-content { position: absolute; right: 0; top: calc(100% + 5px); width: 180px; box-sizing: border-box; max-height: max(80px, min(45vh, calc(100vh - 330px))); overflow-y: auto; }
-        .utility-content > * { display: block; margin-top: 6px; max-width: 100%; }
-        .utility-box .utility-row { display: flex !important; gap: 3px; }
-        .utility-box .utility-row .btn-action { min-width: 0; padding: 4px; }
-        .utility-box .map-visual-control input { width: 100%; }
+        .layer-gap { height: 12px; flex-shrink: 0; }
+        .map-luma { position: absolute; right: 28px; bottom: 96px; padding: 4px 8px; }
+        @media (max-height: 650px) { .map-luma { bottom: 66px; } }
         .timeline { position: absolute; left: 28px; right: 28px; bottom: 18px; height: 70px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
         .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 12px; }
         .timeline .dual-slider { width: calc(100% - 24px); min-width: 0; height: 24px; margin: 0; }
@@ -273,7 +276,7 @@
     <div class="hud-top">
         <div class="brand" id="ultra-status" role="status" aria-label="Server disconnected">
             <span class="ultra-logo">ULTRA</span>
-            <div class="clocks"><span id="clock-utc">--:-- UTC</span><span id="clock-aest">--:-- AEST</span></div>
+            <div class="clocks"><span id="clock-utc">ZULU --:--:-- ------</span><span id="clock-aest">AEST --:--:-- ------</span></div>
         </div>
         <div class="left-controls hud-panel">
             <label class="select-button" title="Select basemap">MAP SELECT
@@ -300,38 +303,28 @@
             <button id="btn-elem-refresh" class="btn-action" title="Reload all GeoJSON map sources">ELEMENT REFRESH</button>
             <button id="btn-lock" class="btn-action">SNAP LOCATION</button>
         </div>
-        <div class="right-controls hud-panel" aria-label="Map layers">
-            <button id="btn-adsb-toggle" class="btn-action btn-toggle active" aria-pressed="true">ADS-B</button>
-            <button id="btn-vdl2-toggle" class="btn-action btn-toggle" aria-pressed="false">VDL-M2</button>
-            <button id="btn-acars-toggle" class="btn-action btn-toggle" aria-pressed="false" title="ACARS layer placeholder">ACARS</button>
-            <button id="btn-ifr-toggle" class="btn-action btn-toggle">IFR</button>
-            <button id="btn-vfr-toggle" class="btn-action btn-toggle">VFR</button>
-            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle">AUDIT</button>
-            <button id="btn-landmarks-toggle" class="btn-action btn-toggle">LANDMARKS</button>
-            <button id="btn-airspace-toggle" class="btn-action btn-toggle">AERODROME</button>
-            <button id="btn-network" class="btn-action btn-toggle">MAP</button>
-            <details class="utility-box">
-                <summary>UTILITY</summary>
-                <div class="utility-content hud-panel">
-            <span id="status-text" class="offline">STANDBY</span>
-            <span id="radar-scale" class="scale-text">AUTO RNG</span>
-            <label class="map-visual-control" for="map-brightness">MAP BRIGHTNESS
-                <input id="map-brightness" type="range" min="0" max="200" step="1" value="100">
-                <output id="map-brightness-value" for="map-brightness">100%</output>
-            </label>
-            <div class="utility-row"><input id="trail-start-code" class="timecode-input" type="text" value="00:00:00" title="Range start HH:MM:SS" aria-label="Trail start time"><input id="trail-end-code" class="timecode-input" type="text" value="23:59:59" title="Range end HH:MM:SS" aria-label="Trail end time"></div>
+        <div class="right-controls hud-panel" aria-label="Map layers and controls">
+            <button id="btn-adsb-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">ADS-B</button>
+            <button id="btn-vdl2-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false">VDL-M2</button>
+            <button id="btn-acars-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false" title="ACARS layer placeholder">ACARS</button>
+            <button id="btn-ifr-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">IFR</button>
+            <button id="btn-vfr-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">VFR</button>
+            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">AUDIT</button>
+            <button id="btn-landmarks-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">LANDMARKS</button>
+            <button id="btn-airspace-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">AERODROME</button>
+            <button id="btn-network" class="btn-action btn-toggle layer-button" aria-pressed="false">MAP</button>
+            <div class="layer-gap"></div>
             <button id="btn-db" class="btn-action">ELEMENT MANAGER</button>
-            <button id="btn-elem-toggle" class="btn-action btn-toggle">ELEMENT TOGGLE</button>
-            <button id="btn-vdl2-console" class="btn-action btn-toggle" aria-pressed="false">VDL-2 CONSOLE</button>
-            <button class="btn-action" onclick="showPerfOverlay=!showPerfOverlay">PERF</button>
-            <div class="utility-row">
-                <button id="btn-rx-a" class="btn-action btn-rx-mode selected" onclick="setRxMode('A')">A-RX</button>
-                <button id="btn-rx-b" class="btn-action btn-rx-mode" onclick="setRxMode('B')">B-RX</button>
-                <button id="btn-rx-dual" class="btn-action btn-rx-mode" onclick="setRxMode('DUAL')">DUAL</button>
-            </div>
-                </div>
-            </details>
+            <button id="btn-vdl2-console" class="btn-action btn-toggle" aria-pressed="false">VDL-M2 CONSOLE</button>
+            <button id="btn-perf" class="btn-action btn-toggle" aria-pressed="false">PERF</button>
+            <button id="btn-rx-a" class="btn-action btn-rx-mode selected" onclick="setRxMode('A')" aria-pressed="true">A-RX</button>
+            <button id="btn-rx-b" class="btn-action btn-rx-mode" onclick="setRxMode('B')" aria-pressed="false">B-RX</button>
+            <button id="btn-rx-dual" class="btn-action btn-rx-mode" onclick="setRxMode('DUAL')" aria-pressed="false">DUAL</button>
         </div>
+        <label class="map-visual-control map-luma hud-panel" for="map-brightness">MAP LUMA
+            <input id="map-brightness" type="range" min="0" max="200" step="1" value="100">
+            <output id="map-brightness-value" for="map-brightness">100%</output>
+        </label>
         <div class="timeline hud-panel">
             <span id="trail-val" class="scale-text trail-readout">Δ 00:00:00 | 00:00:00 - 23:59:59</span>
             <div class="dual-slider">
@@ -493,7 +486,6 @@
     <pre id="vdl2-message-popup" aria-live="polite"></pre>
 
     <script>
-        const statusText = document.getElementById('status-text');
         
         let hoveredEntity = null;
         let lockedEntity = null; 
@@ -515,15 +507,19 @@
         let serverConnected = false;
         let receiverStatus = {};
         let receiverStatusKnown = false;
+        const ultraStyle = {
+            NO_SERVER_COLOUR: '#ffffff', SERVER_NO_DATA_COLOUR: '#1e3a8a',
+            SERVER_ACTIVE_DATA_COLOUR: '#a8e6a3',
+        };
         function updateUltraStatus() {
             const receivers = Object.values(receiverStatus).filter(receiver => receiver && receiver.connected);
             const activeRa = lastAircraftList.some(plane => !['', '----', 'CLEAN'].includes(String(plane.tcas_ra || '').trim().toUpperCase()));
-            let colour = '#ffffff', label = 'Server disconnected';
+            let colour = ultraStyle.NO_SERVER_COLOUR, label = 'Server disconnected';
             if (serverConnected) {
-                colour = '#1e3a8a'; label = receiverStatusKnown ? 'Server connected; no receiver connected' : 'Receiver status unavailable';
-                if (receivers.length) { colour = '#ffbd80'; label = 'Receiver connected'; }
+                colour = ultraStyle.SERVER_NO_DATA_COLOUR; label = receiverStatusKnown ? 'Server connected; no receiver connected' : 'Receiver status unavailable';
+                if (receivers.length) label = 'Receiver connected; no ADS-B data';
                 if (receivers.some(receiver => receiver.last_adsb_frame_age_ms !== null && receiver.last_adsb_frame_age_ms !== undefined && receiver.last_adsb_frame_age_ms < 2000)) {
-                    colour = '#a8e6a3'; label = 'ADS-B data receiving';
+                    colour = ultraStyle.SERVER_ACTIVE_DATA_COLOUR; label = 'ADS-B data receiving';
                 }
                 if (activeRa) { colour = '#ff0000'; label = 'TCAS resolution advisory active'; }
             }
@@ -539,8 +535,8 @@
         ]));
         function formatUltraClock(date, timeZone) {
             const parts = Object.fromEntries(clockFormatters[timeZone].formatToParts(date).map(part => [part.type, part.value]));
-            const zone = timeZone === 'UTC' ? 'UTC' : ({ 'GMT+10': 'AEST', 'GMT+11': 'AEDT' }[parts.timeZoneName] || parts.timeZoneName);
-            return `${parts.hour}:${parts.minute}:${parts.second} ${zone} ${parts.day}${parts.month.slice(0, 3).toUpperCase()}${parts.year}`;
+            const zone = timeZone === 'UTC' ? 'ZULU' : ({ 'GMT+10': 'AEST', 'GMT+11': 'AEDT' }[parts.timeZoneName] || parts.timeZoneName);
+            return `${zone} ${parts.hour}:${parts.minute}:${parts.second} ${parts.day}${parts.month.slice(0, 3).toUpperCase()}${parts.year}`;
         }
         function updateUltraClocks() {
             const now = new Date();
@@ -595,6 +591,24 @@
         // --- DUAL RECEIVER MANAGEMENT ---
         // =============================================
         const HTTP_API = 'http://localhost:8766';
+        async function loadUltraStyle() {
+            try {
+                const response = await fetch(`${HTTP_API}/api/ultra-style`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const style = await response.json();
+                Object.assign(ultraStyle, style);
+                const root = document.documentElement.style;
+                root.setProperty('--time-font', `"${style.TIME_FONT}"`);
+                root.setProperty('--toggle-font', `"${style.TOGGLE_BUTTON_FONT}"`);
+                root.setProperty('--toggle-off-fill', style.OFF_TOGGLE_FILL_COLOUR);
+                root.setProperty('--toggle-off-text', style.OFF_TOGGLE_FONT_COLOUR);
+                root.setProperty('--toggle-on-fill', style.ON_TOGGLE_FILL_COLOUR);
+                root.setProperty('--toggle-on-text', style.ON_TOGGLE_FONT_COLOUR);
+                updateUltraStatus();
+            } catch (error) {
+                console.warn('ULTRA style unavailable:', error);
+            }
+        }
         function getMapFeatureEntries() {
             return Object.entries(mapSources).flatMap(([source, collection]) =>
                 (collection.features || []).map((feature, index) => ({ source, feature, index }))
@@ -702,18 +716,19 @@
                 const barBtn = document.getElementById(`btn-rx-${m.toLowerCase()}`);
                 const modalBtn = document.getElementById(`modal-rx-${m.toLowerCase()}`);
                 const sel = (m === mode);
-                if (barBtn)   { barBtn.classList.toggle('selected', sel); }
+                if (barBtn) { barBtn.classList.toggle('selected', sel); barBtn.setAttribute('aria-pressed', String(sel)); }
                 if (modalBtn) { modalBtn.classList.toggle('selected', sel); }
             });
         }
 
         async function setRxMode(mode) {
             try {
-                await fetch(`${HTTP_API}/api/rx-config`, {
+                const response = await fetch(`${HTTP_API}/api/rx-config`, {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({ rx_mode: mode })
                 });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 applyRxModeUI(mode);
             } catch(e) { console.warn('setRxMode error:', e); }
         }
@@ -1720,11 +1735,15 @@
         // --- Performance / latency counters (Phase 4) ---
         let perfCounters = { frames: 0, lastWsTime: 0, wsLatency: 0, renderMs: 0, aircraftCount: 0 };
         let showPerfOverlay = false;
+        document.getElementById('btn-perf').addEventListener('click', event => {
+            showPerfOverlay = !showPerfOverlay;
+            event.currentTarget.classList.toggle('active', showPerfOverlay);
+            event.currentTarget.setAttribute('aria-pressed', String(showPerfOverlay));
+        });
 
         const rCanvas = document.getElementById('radar-canvas');
         const mapContainer = document.getElementById('map-container');
         const rCtx = rCanvas.getContext('2d');
-        const scaleText = document.getElementById('radar-scale');
         
         const REF_LAT = -33.9461; 
         const REF_LON = 151.1772;
@@ -1734,16 +1753,12 @@
         const trailMin = document.getElementById('trail-min');
         const trailMax = document.getElementById('trail-max');
         const trailVal = document.getElementById('trail-val');
-        const trailStartCode = document.getElementById('trail-start-code');
-        const trailEndCode = document.getElementById('trail-end-code');
-        const MINUTES_PER_DAY = 1440;
         const TRAIL_WINDOW_MAX_MINUTES = 1440;
         const MIN_TRAIL_SPAN_MINUTES = 0.1;
         const SLIDER_ZINDEX_SWITCH_BUFFER = 0.05;
         const MAX_STALE_POSITION_MS = 15000;
         const TRAIL_REACQUIRE_GAP_MS = 65000;
         const HAZARD_LEVEL_LABELS = ['NIL', 'LIGHT', 'MOD', 'SEV'];
-        let suppressTimecodeSync = false;
 
         function formatSpanHmsFromMinutes(minutesValue) {
             const totalSeconds = Math.max(0, Math.round(minutesValue * 60));
@@ -1775,41 +1790,6 @@
         function formatLocalTrailClockFromAgeMs(ageMs, nowMs = Date.now()) {
             const target = new Date(nowMs - ageMs);
             return formatHmsFromDate(target);
-        }
-
-        function parseHmsToMinutes(input) {
-            if (!input) return null;
-            const normalized = String(input).trim();
-            const m = normalized.match(/^([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/);
-            if (!m) return null;
-            const h = Number(m[1]), mm = Number(m[2]), s = Number(m[3]);
-            return (h * 3600 + mm * 60 + s) / 60;
-        }
-
-        function parseLocalClockToAgeMinutes(input, referenceTimeMs, nowMs = Date.now()) {
-            const targetMinutes = parseHmsToMinutes(input);
-            if (targetMinutes === null) return null;
-            const targetSeconds = Math.round(targetMinutes * 60);
-            const now = new Date(nowMs);
-            const localCandidate = new Date(now);
-            localCandidate.setHours(Math.floor(targetSeconds / 3600), Math.floor((targetSeconds % 3600) / 60), targetSeconds % 60, 0);
-            const candidateMs = [
-                localCandidate.getTime() - (MINUTES_PER_DAY * 60000),
-                localCandidate.getTime(),
-                localCandidate.getTime() + (MINUTES_PER_DAY * 60000),
-            ];
-            let chosenMs = candidateMs[0];
-            let minDistance = Math.abs(chosenMs - referenceTimeMs);
-            candidateMs.slice(1).forEach((candidate) => {
-                const distance = Math.abs(candidate - referenceTimeMs);
-                if (distance < minDistance) {
-                    minDistance = distance;
-                    chosenMs = candidate;
-                }
-            });
-            let ageMinutes = (nowMs - chosenMs) / 60000;
-            if (!Number.isFinite(ageMinutes)) return null;
-            return Math.max(0, Math.min(TRAIL_WINDOW_MAX_MINUTES, ageMinutes));
         }
 
         function clampTrailRange(source = null) {
@@ -1849,10 +1829,6 @@
             const startClock = formatLocalTrailClockFromAgeMs(maxAgeMs, nowMs);
             const endClock = formatLocalTrailClockFromAgeMs(minAgeMs, nowMs);
             trailVal.innerText = `Δ ${formatSpanHmsFromMinutes(spanMinutes)} | ${startClock} - ${endClock}`;
-            if (syncInputs && !suppressTimecodeSync) {
-                trailStartCode.value = startClock;
-                trailEndCode.value = endClock;
-            }
         }
         trailMin.addEventListener('input', () => {
             activeSpan = null;
@@ -1864,30 +1840,6 @@
             updateSliderLabels(true, 'max');
             reportUiState();
         });
-        function applyTimecodeInput(inputEl, isStart) {
-            const nowMs = Date.now();
-            const { fromMs, toMs } = getTrailRangeWindow(nowMs);
-            const referenceTimeMs = isStart ? fromMs : toMs;
-            const parsedAgeMinutes = parseLocalClockToAgeMinutes(inputEl.value, referenceTimeMs, nowMs);
-            if (parsedAgeMinutes === null) {
-                inputEl.style.borderColor = '#ef4444';
-                return;
-            }
-            inputEl.style.borderColor = '#334155';
-            suppressTimecodeSync = true;
-            if (isStart) {
-                trailMin.value = (TRAIL_WINDOW_MAX_MINUTES - parsedAgeMinutes).toFixed(1);
-            } else {
-                trailMax.value = (TRAIL_WINDOW_MAX_MINUTES - parsedAgeMinutes).toFixed(1);
-            }
-            updateSliderLabels(false, isStart ? 'min' : 'max');
-            suppressTimecodeSync = false;
-            updateSliderLabels(true);
-        }
-        trailStartCode.addEventListener('change', () => applyTimecodeInput(trailStartCode, true));
-        trailEndCode.addEventListener('change', () => applyTimecodeInput(trailEndCode, false));
-        trailStartCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyTimecodeInput(trailStartCode, true); });
-        trailEndCode.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyTimecodeInput(trailEndCode, false); });
         let sliderLabelTimer = null;
         function scheduleSliderLabelRefresh() {
             if (sliderLabelTimer) clearTimeout(sliderLabelTimer);
@@ -2070,15 +2022,11 @@
         updateMapVisuals();
 
         // --- Element Toggle (show/hide all elements) ---
-        let elementsHidden = false;
-        document.getElementById('btn-elem-toggle').addEventListener('click', () => {
-            elementsHidden = !elementsHidden;
-            const btn = document.getElementById('btn-elem-toggle');
-            btn.classList.toggle('active', elementsHidden);
-        });
         function toggleMapSource(buttonId, source) {
             hiddenMapSources[source] = !hiddenMapSources[source];
-            document.getElementById(buttonId).classList.toggle('active', hiddenMapSources[source]);
+            const button = document.getElementById(buttonId);
+            button.classList.toggle('active', !hiddenMapSources[source]);
+            button.setAttribute('aria-pressed', String(!hiddenMapSources[source]));
             reportUiState();
         }
         [
@@ -2114,7 +2062,8 @@
             if (networkMode === 'OFF-GRID') {
                 networkMode = 'ONLINE';
                 document.getElementById('btn-network').innerText = 'MAP';
-                document.getElementById('btn-network').className = 'btn-action btn-toggle active';
+                document.getElementById('btn-network').className = 'btn-action btn-toggle layer-button active';
+                document.getElementById('btn-network').setAttribute('aria-pressed', 'true');
                 mapContainer.style.display = 'block';
                 
                 rCanvas.style.pointerEvents = 'auto'; 
@@ -2131,7 +2080,8 @@
             } else {
                 networkMode = 'OFF-GRID';
                 document.getElementById('btn-network').innerText = 'MAP';
-                document.getElementById('btn-network').className = 'btn-action btn-toggle';
+                document.getElementById('btn-network').className = 'btn-action btn-toggle layer-button';
+                document.getElementById('btn-network').setAttribute('aria-pressed', 'false');
                 mapContainer.style.display = 'none';
                 rCanvas.style.boxShadow = 'inset 0 0 150px rgba(0,0,0,0.9)'; 
                 
@@ -3005,27 +2955,18 @@
                         }
                     });
                     
-                    if (!elementsHidden) {
-                        getMapFeatureEntries().forEach(({ source, feature }) => {
-                            const coordinates = feature.geometry && feature.geometry.coordinates;
-                            if (hiddenMapSources[source] || feature.geometry?.type !== 'Point' || !coordinates) return;
-                            const dLat = Math.abs(parseFloat(coordinates[1]) - REF_LAT);
-                            const dLon = Math.abs(parseFloat(coordinates[0]) - REF_LON) * COS_LAT;
-                            if (dLat > maxDelta) maxDelta = dLat;
-                            if (dLon > maxDelta) maxDelta = dLon;
-                        });
-                    }
+                    getMapFeatureEntries().forEach(({ source, feature }) => {
+                        const coordinates = feature.geometry && feature.geometry.coordinates;
+                        if (hiddenMapSources[source] || feature.geometry?.type !== 'Point' || !coordinates) return;
+                        const dLat = Math.abs(parseFloat(coordinates[1]) - REF_LAT);
+                        const dLon = Math.abs(parseFloat(coordinates[0]) - REF_LON) * COS_LAT;
+                        if (dLat > maxDelta) maxDelta = dLat;
+                        if (dLon > maxDelta) maxDelta = dLon;
+                    });
 
                     activeZoomDeg = maxDelta * 1.2; 
                     manualZoomDeg = activeZoomDeg;
                     panX = 0; panY = 0; 
-                    scaleText.innerText = `AUTO RNG: ±${activeZoomDeg.toFixed(2)}°`;
-                } else {
-                    if (networkMode === 'ONLINE' && leafMap) {
-                        scaleText.innerHTML = `<span style="color:#f43f5e;">MANUAL OVR:</span> ZM Lvl ${leafMap.getZoom().toFixed(1)}`;
-                    } else {
-                        scaleText.innerHTML = `<span style="color:#f43f5e;">MANUAL OVR:</span> ±${activeZoomDeg.toFixed(2)}°`;
-                    }
                 }
 
                 const ppd = R_MIN / activeZoomDeg;
@@ -3073,7 +3014,7 @@
                     if (k.startsWith('LSE_')) delete entityCache[k];
                 });
                 
-                if (!elementsHidden) {
+                {
                     getMapFeatureEntries().forEach(({ feature, source, index: idx }) => {
                         if (hiddenMapSources[source]) return;
                         const geom = feature.geometry;
@@ -3199,7 +3140,7 @@
                 }
 
                 // Draw audit circles around AUDIT-type points
-                if (!elementsHidden && !hiddenMapSources.audit_points) drawAuditCircles(rCtx, R_CX, R_CY, ppd);
+                if (!hiddenMapSources.audit_points) drawAuditCircles(rCtx, R_CX, R_CY, ppd);
                 drawVdl2Positions(rCtx, R_CX, R_CY, ppd, renderTime);
 
                 const centerProj = getCanvasPoint(REF_LAT, REF_LON, R_CX, R_CY, ppd);
@@ -3699,8 +3640,7 @@
         ws.onopen = () => {
             serverConnected = true;
             updateUltraStatus();
-            statusText.innerText = 'ONLINE - STREAMING RAMPED';
-            statusText.className = 'online';
+            loadUltraStyle();
             loadMapData();
             reportUiState();
         };
@@ -3709,8 +3649,6 @@
             receiverStatus = {};
             receiverStatusKnown = false;
             updateUltraStatus();
-            statusText.innerText = 'OFFLINE - CONSOLE DETACHED';
-            statusText.className = 'offline';
             lastAircraftList = [];
             pruneVdl2MessageDots();
             if (latestVdl2Frames.length) renderVdl2Frames();
@@ -4203,7 +4141,6 @@
         function nmToDegLon(nm, lat) { return nm / (60.0 * Math.cos(lat * Math.PI / 180)); }
 
         function drawAuditCircles(rCtx, R_CX, R_CY, ppd) {
-            if (elementsHidden) return;
             if (hiddenMapSources.audit_points || !mapSources.audit_points || !mapSources.audit_points.features) return;
 
             const activePerimeters = {};

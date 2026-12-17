@@ -27,7 +27,7 @@ Each key displays a prominent label (MAP / IFR / VFR), a live status text, and a
 | `✓ DONE` | Green | `#15803D` | Export completed; briefly acknowledged before returning to READY |
 | `✗ FAIL` | Red | `#B91C1C` | Export failed; briefly acknowledged before returning to READY |
 
-> **Note on IFR/VFR**: `ON` means the waypoint layer is enabled in the live map view. The global **ELEMENT TOGGLE** or an empty waypoint dataset can still result in no markers being drawn on screen.
+> **Note on IFR/VFR**: `ON` means the waypoint layer is enabled in the live map view. An empty waypoint dataset can still result in no markers being drawn on screen.
 
 > For the comprehensive design standard, architecture details, and recipe for adding new buttons, see [BUTTON_SPEC.md](BUTTON_SPEC.md).
 

@@ -82,6 +82,36 @@ DEFAULT_DATA_TAG_STYLE = {
 }
 
 
+DEFAULT_ULTRA_STYLE = {
+    "NO_SERVER_COLOUR": "#ffffff",
+    "SERVER_NO_DATA_COLOUR": "#1e3a8a",
+    "SERVER_ACTIVE_DATA_COLOUR": "#a8e6a3",
+    "TIME_FONT": "Hornet Display",
+    "TOGGLE_BUTTON_FONT": "Hornet Display",
+    "OFF_TOGGLE_FILL_COLOUR": "#475569",
+    "OFF_TOGGLE_FONT_COLOUR": "#ffffff",
+    "ON_TOGGLE_FILL_COLOUR": "#e5e7eb",
+    "ON_TOGGLE_FONT_COLOUR": "#111827",
+}
+
+
+def normalize_ultra_style(config):
+    style = dict(DEFAULT_ULTRA_STYLE)
+    for key, default in DEFAULT_ULTRA_STYLE.items():
+        value = config.get(key, default)
+        if key.endswith("_FONT"):
+            valid = isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _-]{0,99}", value.strip())
+            if valid:
+                style[key] = value.strip()
+        else:
+            valid = isinstance(value, str) and re.fullmatch(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value)
+            if valid:
+                style[key] = value
+        if not valid:
+            print(f"WARNING: Invalid {key} in runtime_config.json; using {default}.")
+    return style
+
+
 def normalize_data_tag_style(raw):
     style = dict(DEFAULT_DATA_TAG_STYLE)
     if not isinstance(raw, dict):
@@ -168,6 +198,7 @@ def load_runtime_config():
     if config.get("rx_mode") not in ("A", "B", "DUAL"):
         config["rx_mode"] = "A"
 
+    config.update(normalize_ultra_style(config))
     config["data_tag_style"] = normalize_data_tag_style(config.get("data_tag_style"))
     config["vdl2_position_data_colour"] = normalize_vdl2_position_data_colour(
         config.get("vdl2_position_data_colour")
@@ -1799,6 +1830,8 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(FIELD_REGISTRY)
         elif path == "/api/map-data":
             self._send_json(get_map_data_snapshot())
+        elif path == "/api/ultra-style":
+            self._send_json(normalize_ultra_style(RUNTIME_CONFIG))
         elif path == "/api/data-tag-style":
             self._send_json(normalize_data_tag_style(RUNTIME_CONFIG.get("data_tag_style")))
         elif path in ("/", "/map"):
