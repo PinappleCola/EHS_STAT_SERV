@@ -145,10 +145,12 @@ class Vdl2FeedRegressionTests(unittest.TestCase):
         snapshot = self.feed.snapshot(str(self.feed_path))
         self.assertEqual(snapshot["invalid_lines"], 1)
         self.assertEqual(len(snapshot["frames"]), 1)
+        old_stream = snapshot["stream_id"]
 
         self.feed_path.write_text(self._frame("A3D91F") + "\n", encoding="utf-8")
         snapshot = self.feed.snapshot(str(self.feed_path))
-        self.assertEqual(len(snapshot["frames"]), 2)
+        self.assertEqual(len(snapshot["frames"]), 1)
+        self.assertNotEqual(snapshot["stream_id"], old_stream)
         self.assertEqual(snapshot["frames"][-1]["vdl2"]["avlc"]["src"]["addr"], "A3D91F")
 
     def test_poss_coordinates_and_validation(self):

@@ -157,14 +157,48 @@
         .rx-console-label-select { max-width: 80px; }
         .rx-console-output { background:#020617; color:#cbd5e1; border:1px solid #334155; border-radius:3px; padding:8px; min-height:86px; max-height:160px; overflow:auto; font-size:0.74em; line-height:1.35; white-space:pre-wrap; }
         #vdl2-console {
-            display: none; position: absolute; right: 12px; bottom: 12px; width: min(620px, calc(100vw - 24px));
-            max-height: min(42vh, 360px); z-index: 60; background: rgba(2, 6, 23, 0.92);
-            border: 1px solid #0e7490; border-radius: 5px; box-shadow: 0 8px 24px rgba(0,0,0,0.75);
-            pointer-events: auto; overflow: hidden; flex-direction: column;
+            display: none; position: fixed; right: 28px; bottom: 100px;
+            width: min(820px, calc(100vw - 32px)); height: min(590px, calc(100vh - 100px));
+            min-width: min(340px, calc(100vw - 16px)); min-height: min(440px, calc(100vh - 16px));
+            max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
+            z-index: 60; background: rgba(2, 6, 23, 0.97);
+            box-sizing: border-box;
+            border: 1px solid #0e7490; border-radius: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.8);
+            pointer-events: auto; overflow: hidden; resize: both; flex-direction: column;
+            font-family: var(--vdl2-font-family, 'B612 Mono', 'Consolas', monospace);
         }
-        .vdl2-console-header { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; color: #67e8f9; background: rgba(8, 47, 73, 0.9); font-size: 0.78em; font-weight: bold; }
-        #vdl2-feed-status { color: #cbd5e1; font-weight: normal; text-align: right; overflow-wrap: anywhere; }
-        #vdl2-frame-output { margin: 0; padding: 8px 10px; overflow: auto; color: #cbd5e1; font-family: var(--vdl2-font-family, 'B612 Mono', 'Consolas', monospace); font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-console-scale, 1)); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .vdl2-console-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; color: #67e8f9; background: rgba(8, 47, 73, 0.8); font-size: 0.85em; font-weight: bold; cursor: move; touch-action: none; flex-shrink: 0; }
+        .vdl2-console-header h2 { margin: 0; font: inherit; letter-spacing: 0.5px; }
+        .vdl2-controls { display: flex; gap: 6px; align-items: center; }
+        .vdl2-control { font: inherit; font-size: 12px; color: #67e8f9; border: 1px solid #155e75; background: #020617; border-radius: 3px; padding: 5px 10px; cursor: pointer; }
+        .vdl2-control:focus-visible, .vdl2-chip:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+        .vdl2-control:disabled { opacity: 0.35; cursor: default; }
+        #vdl2-live[aria-pressed="true"] { color: #e9d5ff; border-color: #c026d3; background: #581c8766; }
+        .vdl2-summary { display: flex; flex-wrap: wrap; border-bottom: 1px solid #164e63; flex-shrink: 0; }
+        .vdl2-endpoints { display: flex; flex: 1 1 240px; align-items: center; justify-content: space-around; padding: 10px; gap: 8px; }
+        .vdl2-endpoint { text-align: center; font-size: 11px; color: #94a3b8; }
+        .vdl2-endpoint strong { display: block; color: #bae6fd; font-size: 16px; }
+        .vdl2-endpoint span { display: block; color: #67e8f9; min-height: 15px; }
+        .vdl2-endpoint-box { margin-top: 5px; padding: 5px 12px; border: 1px solid #155e75; border-radius: 4px; }
+        .vdl2-direction { color: #22d3ee; font-size: 24px; }
+        #vdl2-telemetry, #vdl2-times { margin: 0; padding: 10px; font-size: 11px; line-height: 1.55; color: #a5d9f3; white-space: pre; }
+        .vdl2-reception { display: flex; flex: 1 1 330px; justify-content: space-around; border-left: 1px solid #164e63; }
+        #vdl2-adsb-match { display: block; margin: 0 10px 8px; padding: 4px 8px; text-align: center; border: 1px solid #334155; border-radius: 3px; color: #64748b; font-size: 11px; }
+        #vdl2-adsb-match.matched { color: #4ade80; border-color: #22c55e; background: #14532d55; }
+        #vdl2-feed-status, #vdl2-inspector-notice { padding: 4px 12px; color: #94a3b8; font-size: 10px; overflow-wrap: anywhere; flex-shrink: 0; }
+        #vdl2-inspector-notice:empty { display: none; }
+        #vdl2-frame-output { flex: 1; min-height: 60px; margin: 0 8px 8px; padding: 10px; border: 1px solid #164e63; border-radius: 4px; overflow: auto; color: #cbd5e1; font-family: inherit; font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-console-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #vdl2-console .vdl2-position-data, #vdl2-console .vdl2-position-coordinates { color: #ffff00; background: transparent; }
+        .vdl2-footer { display: flex; gap: 10px; padding: 10px 12px 14px; border-top: 1px solid #164e63; flex-shrink: 0; }
+        .vdl2-extracted { flex: 1; min-width: 0; color: #67e8f9; font-size: 11px; }
+        #vdl2-extracted-data { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 94px; overflow: auto; }
+        .vdl2-chip { color: #ffff00; font: inherit; font-size: 11px; padding: 5px 8px; border: 1px solid #716b17; border-radius: 3px; background: #0f172a; }
+        button.vdl2-chip { cursor: pointer; }
+        .vdl2-chip.predicted { border-style: dashed; }
+        .vdl2-empty { color: #64748b; }
+        .vdl2-navigation { text-align: right; min-width: 130px; }
+        #vdl2-message-index { color: #67e8f9; font-size: 15px; }
+        #vdl2-newer-count { color: #94a3b8; font-size: 10px; min-height: 16px; padding: 3px 0; }
         #vdl2-message-popup { display: none; position: absolute; z-index: 61; margin: 0; padding: 8px; max-width: min(360px, calc(100vw - 24px)); max-height: 180px; overflow: auto; background: rgba(2, 6, 23, 0.96); color: #cbd5e1; border: 1px solid #67e8f9; border-radius: 4px; font-family: var(--vdl2-font-family, 'B612 Mono', 'Consolas', monospace); font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-message-scale, 1)); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
         .vdl2-active-icao { color: #4ade80; background: rgba(74, 222, 128, 0.12); font-weight: bold; }
         .vdl2-position-coordinates { color: #0f172a; background: #facc15; font-weight: bold; }
@@ -255,7 +289,6 @@
         .timeline { position: absolute; left: 28px; right: 28px; bottom: 18px; height: 70px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
         .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 12px; }
         .timeline .dual-slider { width: calc(100% - 24px); min-width: 0; height: 24px; margin: 0; }
-        #vdl2-console { right: 28px; bottom: 100px; width: min(360px, calc(100vw - 56px)); max-height: 26vh; }
         @media (max-height: 650px) {
             .left-controls { top: 80px; max-height: calc(100vh - 170px); }
             .control-gap { height: 3px; }
@@ -516,13 +549,43 @@
 
     <div id="map-container"></div>
     <canvas id="radar-canvas"></canvas>
-    <div id="vdl2-console" aria-live="polite">
-        <div class="vdl2-console-header">
-            <span>VDL2 LIVE FRAME CONSOLE</span>
-            <span id="vdl2-feed-status">Not configured</span>
+    <section id="vdl2-console" aria-label="VHF Datalink Mode 2 message inspector">
+        <div id="vdl2-drag-handle" class="vdl2-console-header">
+            <h2>VHF DATALINK - MODE 2</h2>
+            <div class="vdl2-controls">
+                <button id="vdl2-live" class="vdl2-control" aria-pressed="true" title="Follow incoming messages">LIVE</button>
+                <button id="vdl2-close" class="vdl2-control" aria-label="Close VDL-M2 inspector">X</button>
+            </div>
         </div>
-        <pre id="vdl2-frame-output">Set the JSON path in DECODER MNGR to start reading new frames.</pre>
-    </div>
+        <div class="vdl2-summary">
+            <div class="vdl2-endpoints">
+                <div class="vdl2-endpoint">SOURCE<div class="vdl2-endpoint-box"><strong id="vdl2-source">------</strong><span id="vdl2-source-callsign">------</span></div></div>
+                <span class="vdl2-direction" aria-label="to">&#8594;</span>
+                <div class="vdl2-endpoint">DEST<div class="vdl2-endpoint-box"><strong id="vdl2-destination">------</strong><span id="vdl2-destination-callsign">------</span></div></div>
+            </div>
+            <div class="vdl2-reception">
+                <pre id="vdl2-telemetry">FREQ     -- MHz
+SIGNAL   -- dBFS
+NOISE    -- dBFS
+SNR      -- dB
+OFFSET   -- ppm</pre>
+                <div><pre id="vdl2-times">ZULU --:--:-- --------
+SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
+            </div>
+        </div>
+        <div id="vdl2-feed-status" role="status">Not configured</div>
+        <div id="vdl2-inspector-notice" role="status"></div>
+        <pre id="vdl2-frame-output" tabindex="0" aria-label="Selected message payload">Set the JSON path in DECODER MNGR to start reading new frames.</pre>
+        <div class="vdl2-footer">
+            <div class="vdl2-extracted">EXTRACTED DATA<div id="vdl2-extracted-data"><span class="vdl2-empty">No selected message</span></div></div>
+            <div class="vdl2-navigation">
+                <div id="vdl2-message-index">0 / 0</div>
+                <div id="vdl2-newer-count" aria-live="polite"></div>
+                <button id="vdl2-previous" class="vdl2-control" aria-label="Previous message" disabled>&#8592;</button>
+                <button id="vdl2-next" class="vdl2-control" aria-label="Next message" disabled>&#8594;</button>
+            </div>
+        </div>
+    </section>
     <pre id="vdl2-message-popup" aria-live="polite"></pre>
 
     <script>
@@ -1490,8 +1553,20 @@
             }
             return highlights;
         }
-        function appendVdl2Record(fragment, record, coordinateText, adscPosition, airportCodes) {
-            const formatted = formatVdl2Frame(record, adscPosition);
+        function appendVdl2Record(fragment, record, coordinateText, adscPosition, airportCodes, ifrWaypoints = [], payloadOnly = false) {
+            let formatted = formatVdl2Frame(record, adscPosition);
+            if (payloadOnly) {
+                formatted = formatted.split('\n').slice(2).join('\n');
+                const avlc = record.vdl2?.avlc || {};
+                const applications = avlc.acars && Object.fromEntries(
+                    Object.entries(avlc.acars).filter(([, value]) => value && typeof value === 'object'));
+                const other = Object.fromEntries(Object.entries(avlc).filter(([key, value]) =>
+                    !['src', 'dst', 'acars'].includes(key) && value && typeof value === 'object'));
+                if (applications && Object.keys(applications).length) {
+                    formatted += `\n\nDecoded applications:\n${JSON.stringify(applications, null, 2)}`;
+                }
+                if (Object.keys(other).length) formatted += `\n\nDecoded payload:\n${JSON.stringify(other, null, 2)}`;
+            }
             const highlights = [];
             if (coordinateText) {
                 const messageKey = formatted.indexOf('  Message:\n');
@@ -1504,7 +1579,7 @@
                         className: 'vdl2-position-coordinates',
                     });
                 }
-            } else {
+            } else if (!payloadOnly) {
                 const avlc = record.vdl2?.avlc || {};
                 const activeIcaos = new Set(lastAircraftList.filter(isActiveVdl2Aircraft)
                     .map(plane => String(plane.icao || '').toUpperCase()));
@@ -1552,6 +1627,12 @@
                 }
             }
             highlights.push(...vdl2AirportHighlights(formatted, airportCodes));
+            const fixes = new Set(ifrWaypoints);
+            for (const match of formatted.matchAll(/(?<![A-Z0-9])([A-Z0-9]{2,12})(?![A-Z0-9])/gi)) {
+                if (fixes.has(match[1].toUpperCase())) {
+                    highlights.push({start: match.index, end: match.index + match[0].length, className: 'vdl2-position-data'});
+                }
+            }
             appendVdl2Text(fragment, formatted, highlights);
         }
         function appendVdl2Text(fragment, formatted, highlights) {
@@ -1570,6 +1651,253 @@
         }
         let vdl2TypingTimer = null;
         let vdl2TypingText = null;
+        let vdl2RenderedMessageKey = null;
+        let vdl2InspectorFrame = null;
+        let vdl2InspectorIndex = null;
+        let vdl2HistoryTotal = 0;
+        let vdl2InspectorStream = null;
+        let vdl2InspectorPath = null;
+        let vdl2FollowLive = true;
+        let vdl2HistoryRequest = 0;
+        let vdl2MapHighlight = null;
+        let vdl2ConsoleOnOpen = null;
+
+        function updateVdl2Navigation() {
+            document.getElementById('vdl2-live').setAttribute('aria-pressed', String(vdl2FollowLive));
+            document.getElementById('vdl2-message-index').textContent =
+                `${vdl2InspectorIndex === null ? 0 : vdl2InspectorIndex + 1} / ${vdl2HistoryTotal}`;
+            const newer = vdl2InspectorIndex === null ? vdl2HistoryTotal : Math.max(0, vdl2HistoryTotal - vdl2InspectorIndex - 1);
+            document.getElementById('vdl2-newer-count').textContent = newer ? `${newer} newer` : (vdl2FollowLive ? 'FOLLOWING LIVE' : 'BROWSING');
+            document.getElementById('vdl2-previous').disabled = vdl2InspectorIndex === null || vdl2InspectorIndex <= 0;
+            document.getElementById('vdl2-next').disabled = !vdl2HistoryTotal ||
+                (vdl2InspectorIndex !== null && vdl2InspectorIndex >= vdl2HistoryTotal - 1);
+        }
+
+        function vdl2ReceptionTime(seconds, timeZone, label) {
+            const date = Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
+            if (!date || !Number.isFinite(date.getTime())) return `${label} --:--:-- --------`;
+            const parts = Object.fromEntries(new Intl.DateTimeFormat('en-AU', {
+                timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit',
+                day: '2-digit', month: 'short', year: '2-digit', timeZoneName: 'short',
+            }).formatToParts(date).map(part => [part.type, part.value]));
+            return `${label || parts.timeZoneName} ${parts.hour}:${parts.minute}:${parts.second} ${parts.day}${parts.month.toUpperCase()}${parts.year}`;
+        }
+
+        function updateVdl2InspectorHeader(record) {
+            const frame = record?.vdl2 || {};
+            const avlc = frame.avlc || {};
+            let matched = false;
+            for (const [prefix, endpoint] of [['source', avlc.src], ['destination', avlc.dst]]) {
+                const plane = endpoint?.type === 'Aircraft' && lastAircraftList.find(aircraft =>
+                    String(aircraft.icao).toUpperCase() === String(endpoint.addr).toUpperCase() &&
+                    isActiveVdl2Aircraft(aircraft));
+                if (plane) matched = true;
+                document.getElementById(`vdl2-${prefix}`).textContent = endpoint?.addr || '------';
+                document.getElementById(`vdl2-${prefix}-callsign`).textContent =
+                    plane && plane.callsign && plane.callsign !== '----' ? String(plane.callsign).trim() : '------';
+            }
+            document.getElementById('vdl2-adsb-match').classList.toggle('matched', matched);
+            document.getElementById('vdl2-adsb-match').setAttribute('aria-label',
+                matched ? 'Matching aircraft is active in live ADS-B' : 'No active ADS-B match');
+            const decimal = value => Number.isFinite(value) ? value.toFixed(1) : '--';
+            const snr = Number.isFinite(frame.sig_level) && Number.isFinite(frame.noise_level)
+                ? frame.sig_level - frame.noise_level : null;
+            document.getElementById('vdl2-telemetry').textContent = [
+                `FREQ    ${Number.isFinite(frame.freq) ? (frame.freq / 1e6).toFixed(3) : '--'} MHz`,
+                `SIGNAL  ${decimal(frame.sig_level)} dBFS`,
+                `NOISE   ${decimal(frame.noise_level)} dBFS`,
+                `SNR     ${decimal(snr)} dB`, `OFFSET  ${decimal(frame.freq_skew)} ppm`,
+            ].join('\n');
+            document.getElementById('vdl2-times').textContent = [
+                vdl2ReceptionTime(frame.t?.sec, 'UTC', 'ZULU'),
+                vdl2ReceptionTime(frame.t?.sec, 'Australia/Sydney', ''),
+            ].join('\n');
+        }
+
+        function highlightVdl2MapPoint(point, label, predicted = false) {
+            if (!Number.isFinite(point?.lat) || !Number.isFinite(point?.lon) ||
+                Math.abs(point.lat) > 90 || Math.abs(point.lon) > 180) {
+                document.getElementById('vdl2-inspector-notice').textContent = 'Cannot highlight this reference: valid coordinates are unavailable.';
+                return;
+            }
+            vdl2MapHighlight = {...point, label, predicted};
+            isAutoView = false;
+            if (networkMode === 'ONLINE' && leafMap) {
+                leafMap.panTo([point.lat, point.lon], {animate: false});
+            } else {
+                const ppd = Math.min(window.innerWidth / 2, window.innerHeight / 2) / manualZoomDeg;
+                panX = -(point.lon - REF_LON) * COS_LAT * ppd;
+                panY = (point.lat - REF_LAT) * ppd;
+            }
+            document.getElementById('vdl2-inspector-notice').textContent =
+                `${label}: ${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}${predicted ? ' (prediction, not an observed position)' : ''}`;
+        }
+
+        function drawVdl2InspectorHighlight(context, centerX, centerY, ppd) {
+            if (!vdl2MapHighlight || document.getElementById('vdl2-console').style.display !== 'flex') return;
+            const point = getCanvasPoint(vdl2MapHighlight.lat, vdl2MapHighlight.lon, centerX, centerY, ppd);
+            context.save();
+            context.strokeStyle = '#ffff00';
+            context.fillStyle = '#ffff00';
+            context.lineWidth = 2;
+            context.setLineDash(vdl2MapHighlight.predicted ? [4, 4] : []);
+            context.beginPath();
+            context.arc(point.x, point.y, 13, 0, Math.PI * 2);
+            context.stroke();
+            setDataTagFont(context, false, 1);
+            context.fillText(vdl2MapHighlight.label, point.x + 18, point.y - 14);
+            context.restore();
+        }
+
+        function renderVdl2ExtractedData(entry) {
+            const fragment = document.createDocumentFragment();
+            let count = 0;
+            const chip = (label, detail, point, predicted = false) => {
+                const box = document.createElement(point ? 'button' : 'span');
+                box.className = `vdl2-chip${predicted ? ' predicted' : ''}`;
+                box.textContent = label;
+                box.title = detail;
+                if (point) {
+                    box.type = 'button';
+                    box.onclick = () => highlightVdl2MapPoint(point, detail, predicted);
+                }
+                fragment.appendChild(box);
+                count++;
+            };
+            const position = entry?.position;
+            if (position) {
+                chip('POSITION', `${position.message_type || 'Reported'} position`, position);
+                for (const [key, label, unit] of [
+                    ['alt', 'ALTITUDE', 'ft'], ['pos_accuracy_nm', 'ACCURACY', 'NM'],
+                    ['true_track_deg', 'TRUE TRACK', 'deg T'], ['position_uncertainty_nm', 'ROUNDING RADIUS', 'NM'],
+                ]) {
+                    if (Number.isFinite(position[key])) chip(
+                        `${label}: ${Number(position[key].toFixed(2))} ${unit}`,
+                        key === 'position_uncertainty_nm' ? 'Coordinate-rounding estimate, not sensor accuracy' : label);
+                }
+                for (const [index, waypoint] of (position.predicted_route || []).entries()) {
+                    const label = index ? 'NEXT WAYPOINT +1' : 'NEXT WAYPOINT';
+                    chip(label, `PREDICTED ${label}`, waypoint, true);
+                }
+            } else if (entry?.id !== undefined) {
+                const dot = vdl2MessageDots.find(item => item.frame_id === entry.id);
+                if (dot) chip('ADS-B POSITION', 'ADS-B correlation at receipt, not a VDL-reported position', dot);
+            }
+            for (const code of entry?.airport_codes || []) {
+                const airport = entry.airport_positions?.find(item => item.code === code);
+                chip(code, airport ? `Airport reference ${code}${airport.name ? `: ${airport.name}` : ''}` :
+                    `Airport reference ${code}; coordinates unavailable`, airport);
+            }
+            for (const fix of entry?.ifr_waypoints || []) {
+                chip(`IFR: ${fix}`, 'Matched IFR reference only; no route role inferred. No map plotting.');
+            }
+            if (!count) {
+                const empty = document.createElement('span');
+                empty.className = 'vdl2-empty';
+                empty.textContent = 'No extracted data';
+                fragment.appendChild(empty);
+            }
+            document.getElementById('vdl2-extracted-data').replaceChildren(fragment);
+        }
+
+        function resetVdl2Inspector() {
+            stopVdl2Typing();
+            vdl2HistoryRequest++;
+            vdl2InspectorFrame = null;
+            vdl2InspectorIndex = null;
+            vdl2HistoryTotal = 0;
+            vdl2RenderedMessageKey = null;
+            vdl2MapHighlight = null;
+            document.getElementById('vdl2-frame-output').textContent = 'No selected message in this session.';
+            document.getElementById('vdl2-inspector-notice').textContent = '';
+            updateVdl2InspectorHeader(null);
+            renderVdl2ExtractedData(null);
+            updateVdl2Navigation();
+        }
+
+        function ingestVdl2Inspector(feed) {
+            const sourceChanged = vdl2InspectorStream !== feed.stream_id || vdl2InspectorPath !== feed.path;
+            const previousTotal = vdl2HistoryTotal;
+            if (sourceChanged) {
+                resetVdl2Inspector();
+                vdl2InspectorStream = feed.stream_id;
+                vdl2InspectorPath = feed.path;
+            }
+            vdl2HistoryTotal = Number.isSafeInteger(feed.history_total) ? feed.history_total : feed.frames.length;
+            if (vdl2FollowLive && feed.frames.length) {
+                const index = feed.frames.length - 1;
+                const next = {
+                    id: feed.frame_ids?.[index], record: feed.frames[index],
+                    coordinate_text: feed.frame_coordinates?.[index],
+                    position: feed.frame_positions?.[index] || feed.frame_ads_c?.[index],
+                    airport_codes: feed.frame_airports?.[index] || [],
+                    airport_positions: feed.frame_airport_positions?.[index] || [],
+                    ifr_waypoints: feed.frame_ifr_waypoints?.[index] || [],
+                };
+                const newMessage = !sourceChanged && vdl2HistoryTotal > previousTotal &&
+                    next.id !== vdl2InspectorFrame?.id;
+                if (next.id !== vdl2InspectorFrame?.id) {
+                    vdl2MapHighlight = null;
+                    document.getElementById('vdl2-inspector-notice').textContent = '';
+                }
+                vdl2InspectorFrame = next;
+                vdl2InspectorIndex = vdl2HistoryTotal - 1;
+                renderVdl2Frames(newMessage);
+            }
+            updateVdl2Navigation();
+        }
+
+        async function selectVdl2History(index) {
+            if (!vdl2HistoryTotal) return;
+            vdl2FollowLive = false;
+            stopVdl2Typing();
+            vdl2RenderedMessageKey = null;
+            renderVdl2Frames();
+            const request = ++vdl2HistoryRequest;
+            updateVdl2Navigation();
+            document.getElementById('vdl2-inspector-notice').textContent = 'Loading selected message...';
+            try {
+                const params = new URLSearchParams({
+                    index: String(Math.max(0, Math.min(vdl2HistoryTotal - 1, index))),
+                    stream_id: vdl2InspectorStream,
+                });
+                const response = await fetch(`${HTTP_API}/api/vdl2-history?${params}`, {cache: 'no-store'});
+                const result = await response.json();
+                if (request !== vdl2HistoryRequest) return;
+                if (!response.ok || result.error) throw new Error(result.error || `HTTP ${response.status}`);
+                if (result.stream_id !== vdl2InspectorStream || result.path !== vdl2InspectorPath) {
+                    throw new Error('The feed session changed. Select LIVE to refresh.');
+                }
+                vdl2InspectorFrame = result.frame;
+                vdl2InspectorIndex = result.index;
+                vdl2HistoryTotal = Math.max(vdl2HistoryTotal, result.total);
+                vdl2MapHighlight = null;
+                document.getElementById('vdl2-inspector-notice').textContent = '';
+                renderVdl2Frames();
+                updateVdl2Navigation();
+            } catch (error) {
+                if (request === vdl2HistoryRequest) {
+                    document.getElementById('vdl2-inspector-notice').textContent = `History unavailable: ${error.message}`;
+                    renderVdl2Frames();
+                }
+            }
+        }
+
+        async function toggleVdl2Live() {
+            vdl2FollowLive = !vdl2FollowLive;
+            vdl2HistoryRequest++;
+            updateVdl2Navigation();
+            if (vdl2FollowLive) {
+                stopVdl2Typing();
+                vdl2RenderedMessageKey = null;
+                document.getElementById('vdl2-inspector-notice').textContent = '';
+                await pollVdl2Feed();
+            } else {
+                stopVdl2Typing();
+                vdl2RenderedMessageKey = null;
+                renderVdl2Frames();
+            }
+        }
         function stopVdl2Typing() {
             if (vdl2TypingTimer !== null) clearTimeout(vdl2TypingTimer);
             vdl2TypingTimer = null;
@@ -1578,35 +1906,35 @@
         function renderVdl2Frames(animate = false) {
             const fragment = document.createDocumentFragment();
             const output = document.getElementById('vdl2-frame-output');
-            const scrollTop = output.scrollTop;
-            latestVdl2Frames.forEach((record, index) => {
-                if (index) fragment.appendChild(document.createTextNode('\n\n'));
-                appendVdl2Record(fragment, record,
-                    latestVdl2Coordinates[index], latestVdl2AdsC[index], latestVdl2Airports[index]);
-            });
+            const index = latestVdl2Frames.length - 1;
+            const entry = vdl2InspectorFrame || (vdl2FollowLive && index >= 0 ? {
+                record: latestVdl2Frames[index], coordinate_text: latestVdl2Coordinates[index],
+                position: latestVdl2AdsC[index], airport_codes: latestVdl2Airports[index],
+            } : null);
+            updateVdl2InspectorHeader(entry?.record);
+            if (!entry) return;
+            const key = `${vdl2InspectorStream}:${entry.id ?? vdl2InspectorIndex}:${
+                JSON.stringify([entry.coordinate_text, entry.airport_codes, entry.ifr_waypoints])}`;
+            appendVdl2Record(fragment, entry.record, entry.coordinate_text, entry.position,
+                entry.airport_codes, entry.ifr_waypoints, true);
             const text = fragment.textContent;
-            if (vdl2TypingText === text) return;
+            if (vdl2RenderedMessageKey === key && (vdl2TypingText === text || output.textContent === text)) return;
             stopVdl2Typing();
-            const previous = output.textContent;
-            if (!animate || document.getElementById('vdl2-console').style.display !== 'flex' || previous === text) {
+            vdl2RenderedMessageKey = key;
+            renderVdl2ExtractedData(entry);
+            if (!animate || document.getElementById('vdl2-console').style.display !== 'flex') {
                 output.replaceChildren(fragment);
-                output.scrollTop = scrollTop;
+                output.scrollTop = 0;
                 return;
             }
-            let prefix = 0;
-            while (prefix < previous.length && previous[prefix] === text[prefix]) prefix++;
             const nodes = Array.from(fragment.childNodes, node => ({
                 node, text: node.textContent,
             }));
-            let offset = 0;
-            for (const item of nodes) {
-                item.node.textContent = item.text.slice(0, Math.max(0, prefix - offset));
-                offset += item.text.length;
-            }
+            for (const item of nodes) item.node.textContent = '';
             output.replaceChildren(fragment);
             vdl2TypingText = text;
-            let revealed = prefix;
-            const step = Math.max(1, Math.ceil((text.length - prefix) / 45));
+            let revealed = 0;
+            const step = Math.max(1, Math.ceil(text.length / 45));
             const typeNext = () => {
                 revealed = Math.min(text.length, revealed + step);
                 let start = 0;
@@ -1620,7 +1948,7 @@
                 else stopVdl2Typing();
             };
             vdl2TypingTimer = setTimeout(typeNext, 16);
-            output.scrollTop = scrollTop;
+            output.scrollTop = 0;
         }
 
         let vdl2SoundStream = null;
@@ -1647,7 +1975,6 @@
             });
         }
         let vdl2PollInFlight = false;
-        let lastVdl2ConsoleText = '';
         async function pollVdl2Feed() {
             if (vdl2PollInFlight) return;
             vdl2PollInFlight = true;
@@ -1658,7 +1985,9 @@
                 const status = document.getElementById('vdl2-feed-status');
                 const output = document.getElementById('vdl2-frame-output');
                 if (!feed.configured) {
-                    stopVdl2Typing();
+                    resetVdl2Inspector();
+                    vdl2InspectorStream = null;
+                    vdl2InspectorPath = null;
                     vdl2SoundStream = null;
                     vdl2SoundPath = null;
                     vdl2SoundSequence = 0;
@@ -1671,13 +2000,7 @@
                     status.textContent = 'Not configured';
                     output.textContent = 'Set the JSON path in DECODER MNGR to start reading new frames.';
                 } else if (feed.error) {
-                    stopVdl2Typing();
-                    latestVdl2Frames = [];
-                    latestVdl2AdsC = [];
-                    latestVdl2Airports = [];
-                    selectedVdl2Position = null;
-                    status.textContent = 'FILE ERROR';
-                    output.textContent = `Unable to read ${feed.path}\n${feed.error}`;
+                    status.textContent = `FILE ERROR: ${feed.path}: ${feed.error}`;
                 } else {
                     notifyNewVdl2Messages(feed);
                     ingestVdl2MessageDots(feed);
@@ -1686,6 +2009,7 @@
                     if (feed.airport_lookup_error) {
                         status.textContent += ` · ${feed.airport_lookup_error}`;
                     }
+                    if (feed.ifr_waypoint_lookup_error) status.textContent += ` · ${feed.ifr_waypoint_lookup_error}`;
                     latestVdl2Frames = feed.frames.slice(-60);
                     latestVdl2Coordinates = Array.isArray(feed.frame_coordinates)
                         ? feed.frame_coordinates.slice(-60) : [];
@@ -1695,21 +2019,13 @@
                         : (Array.isArray(feed.frame_ads_c) ? feed.frame_ads_c.slice(-60) : []);
                     latestVdl2Airports = Array.isArray(feed.frame_airports)
                         ? feed.frame_airports.slice(-60) : [];
-                    if (latestVdl2Frames.length) renderVdl2Frames(true);
-                    else output.textContent = 'Connected. Waiting for new JSON frames...';
-                }
-                if (output.textContent !== lastVdl2ConsoleText) {
-                    output.scrollTop = output.scrollHeight;
-                    lastVdl2ConsoleText = output.textContent;
+                    ingestVdl2Inspector(feed);
+                    if (!vdl2InspectorFrame) output.textContent = vdl2FollowLive
+                        ? 'Connected. Waiting for new JSON frames...'
+                        : 'No selected message in this session. Select LIVE or browse with the arrows.';
                 }
             } catch (error) {
-                stopVdl2Typing();
-                latestVdl2Frames = [];
-                latestVdl2AdsC = [];
-                latestVdl2Airports = [];
-                selectedVdl2Position = null;
-                document.getElementById('vdl2-feed-status').textContent = 'API OFFLINE';
-                document.getElementById('vdl2-frame-output').textContent = `VDL2 feed request failed: ${error.message}`;
+                document.getElementById('vdl2-feed-status').textContent = `API OFFLINE: ${error.message}`;
             } finally {
                 if (!selectedVdl2Position) document.getElementById('vdl2-message-popup').style.display = 'none';
                 vdl2PollInFlight = false;
@@ -1722,13 +2038,81 @@
             const visible = consolePanel.style.display === 'flex';
             if (visible) {
                 stopVdl2Typing();
+                vdl2RenderedMessageKey = null;
                 if (latestVdl2Frames.length) renderVdl2Frames();
             }
             consolePanel.style.display = visible ? 'none' : 'flex';
+            if (!visible && vdl2ConsoleOnOpen) vdl2ConsoleOnOpen();
             button.classList.toggle('active', !visible);
             button.setAttribute('aria-pressed', String(!visible));
         }
+        function initializeVdl2Inspector() {
+            const panel = document.getElementById('vdl2-console');
+            const handle = document.getElementById('vdl2-drag-handle');
+            const storageKey = 'vdl2-inspector-geometry';
+            const notice = message => {
+                document.getElementById('vdl2-inspector-notice').textContent = message;
+            };
+            const applyGeometry = geometry => {
+                const width = Math.min(Math.max(340, geometry.width), window.innerWidth - 16);
+                const height = Math.min(Math.max(440, geometry.height), window.innerHeight - 16);
+                Object.assign(panel.style, {
+                    width: `${width}px`, height: `${height}px`,
+                    left: `${Math.max(8, Math.min(geometry.left, window.innerWidth - width - 8))}px`,
+                    top: `${Math.max(8, Math.min(geometry.top, window.innerHeight - height - 8))}px`,
+                    right: 'auto', bottom: 'auto',
+                });
+            };
+            const persist = () => {
+                if (panel.style.display !== 'flex') return;
+                const {left, top, width, height} = panel.getBoundingClientRect();
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify({left, top, width, height}));
+                } catch (error) {
+                    notice(`Unable to save console layout: ${error.message}`);
+                }
+            };
+            const fitPanel = () => {
+                if (panel.style.display !== 'flex') return;
+                const {left, top, width, height} = panel.getBoundingClientRect();
+                applyGeometry({left, top, width, height});
+                persist();
+            };
+            vdl2ConsoleOnOpen = fitPanel;
+            try {
+                const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+                if (saved && ['width', 'height', 'left', 'top'].every(key => Number.isFinite(saved[key]))) {
+                    applyGeometry(saved);
+                }
+            } catch (error) {
+                notice(`Unable to restore console layout: ${error.message}`);
+            }
+            let drag = null;
+            handle.addEventListener('pointerdown', event => {
+                if (event.button !== 0 || event.target.closest('button')) return;
+                const rect = panel.getBoundingClientRect();
+                drag = {x: event.clientX, y: event.clientY, ...rect.toJSON()};
+                handle.setPointerCapture(event.pointerId);
+                event.preventDefault();
+            });
+            handle.addEventListener('pointermove', event => {
+                if (!drag) return;
+                applyGeometry({...drag, left: drag.left + event.clientX - drag.x, top: drag.top + event.clientY - drag.y});
+            });
+            const finishDrag = () => { if (drag) { drag = null; persist(); } };
+            handle.addEventListener('pointerup', finishDrag);
+            handle.addEventListener('pointercancel', finishDrag);
+            handle.addEventListener('lostpointercapture', finishDrag);
+            window.addEventListener('resize', fitPanel);
+            if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitPanel).observe(panel);
+        }
         document.getElementById('btn-vdl2-console').addEventListener('click', toggleVdl2Console);
+        document.getElementById('vdl2-close').addEventListener('click', toggleVdl2Console);
+        document.getElementById('vdl2-live').addEventListener('click', toggleVdl2Live);
+        document.getElementById('vdl2-previous').addEventListener('click', () =>
+            selectVdl2History((vdl2InspectorIndex ?? vdl2HistoryTotal) - 1));
+        document.getElementById('vdl2-next').addEventListener('click', () =>
+            selectVdl2History((vdl2InspectorIndex ?? -1) + 1));
         document.getElementById('btn-vdl2-toggle').addEventListener('click', () => {
             vdl2LayerVisible = !vdl2LayerVisible;
             const button = document.getElementById('btn-vdl2-toggle');
@@ -1738,6 +2122,7 @@
         });
 
         // Init on load, then poll status every 500ms
+        initializeVdl2Inspector();
         initRxConfig();
         pollVdl2Decoder(true);
         setInterval(pollVdl2Decoder, 2000);
@@ -3279,6 +3664,7 @@
                 // Draw audit circles around AUDIT-type points
                 if (!hiddenMapSources.audit_points) drawAuditCircles(rCtx, R_CX, R_CY, ppd);
                 drawVdl2Positions(rCtx, R_CX, R_CY, ppd, renderTime);
+                drawVdl2InspectorHighlight(rCtx, R_CX, R_CY, ppd);
 
                 const centerProj = getCanvasPoint(REF_LAT, REF_LON, R_CX, R_CY, ppd);
                 rCtx.shadowBlur = 10; rCtx.shadowColor = '#f43f5e'; rCtx.fillStyle = '#f43f5e';
@@ -3788,7 +4174,7 @@
             updateUltraStatus();
             lastAircraftList = [];
             pruneVdl2MessageDots();
-            if (latestVdl2Frames.length) renderVdl2Frames();
+            updateVdl2InspectorHeader(vdl2InspectorFrame?.record);
         };
         setInterval(reportUiState, 2000);
 
@@ -3841,7 +4227,7 @@
                 lastAircraftList = aircraftList;
                 updateUltraStatus();
                 pruneVdl2MessageDots();
-                if (latestVdl2Frames.length) renderVdl2Frames();
+                updateVdl2InspectorHeader(vdl2InspectorFrame?.record);
                 const now = Date.now();
 
                 aircraftList.forEach(p => {

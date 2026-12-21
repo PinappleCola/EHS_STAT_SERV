@@ -208,6 +208,29 @@ class DecoderAPITests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_history_endpoint_validation_and_stream_guard(self):
+        path = self.root / "feed.json"
+        path.touch()
+        feed = FEED.Vdl2JsonFeed(self.root / "missing-airports", self.root / "missing-waypoints")
+        self.runtime["vdl2_json_path"] = str(path)
+        with mock.patch.object(self.darts, "VDL2_FEED", feed):
+            status, empty = self.request(path="/api/vdl2-history")
+            self.assertEqual(status, 200)
+            self.assertIsNone(empty["index"])
+            with path.open("a") as out:
+                out.write('{"vdl2":{"avlc":{}}}\n')
+            status, latest = self.request(path="/api/vdl2-history?index=999&stream_id=" + empty["stream_id"])
+            self.assertEqual(status, 200)
+            self.assertEqual((latest["total"], latest["index"]), (1, 0))
+            self.assertEqual(latest["frame"]["record"], {"vdl2": {"avlc": {}}})
+            self.assertEqual(self.request(path="/api/vdl2-history?index=" + "9" * 5000)[1]["index"], 0)
+            self.assertEqual(self.request(path="/api/vdl2-feed")[1]["history_total"], 1)
+            self.assertEqual(self.request(path="/api/vdl2-history?stream_id=other")[0], 409)
+            for query in ("index=", "index=1.2", "index=1&index=2", "stream_id="):
+                self.assertEqual(self.request(path="/api/vdl2-history?" + query)[0], 400)
+            path.unlink()
+            self.assertEqual(self.request(path="/api/vdl2-history")[0], 503)
+
     def test_settings_persist_and_invalid_input_does_not_replace_them(self):
         code, result = self.request({"action": "save", "config": self.config}, origin="http://localhost:8766")
         self.assertEqual(code, 200, result)
