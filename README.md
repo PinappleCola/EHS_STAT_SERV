@@ -197,8 +197,19 @@ elements and **VDL-M2 CONSOLE** to independently show or hide the
 console; reading continues while either is hidden.
 
 The reader starts at the end of the file and polls for newly appended frames
-once per second. The console shows the latest 60 frames in a compact
-DumpVDL2-style layout with readable ACARS/XID details and complete message text.
+once per second. The draggable, resizable console inspects **one selected
+message**, with a scrollable payload, source/destination addresses and any
+currently matched live ADS-B callsigns, radio telemetry, and reception times
+in Zulu and Sydney local time (AEDT/AEST). Its layout is saved in the browser.
+**LIVE** follows the latest received message; turn it off or use the arrow
+buttons to browse every message observed during the current feed session.
+Reception continues while browsing, and the counter shows how many newer
+messages are waiting. Returning to LIVE does not replay old typing effects.
+Only newly received messages type out; polling, ADS-B refreshes, historical
+selection and reopening the console never retype an existing message.
+History uses offsets into the original JSON file, not an unlimited in-memory
+payload buffer. Restarting HYPER, switching feeds, or replacing/truncating the
+file starts a new history session; keep the archive file available while browsing.
 Clicking an envelope toggles a small floating box beside it containing only
 its ACARS message, with the coordinate string used for the fix highlighted.
 Click the same envelope again or elsewhere on the map to dismiss it; the live
@@ -207,9 +218,9 @@ accepted by the position parser, even after the associated marker expires.
 The source is decoded JSON, not the original radio-frame bytes.
 Frames are not deduplicated or reassembled by DARTS. File
 errors and counts of invalid JSON lines are displayed in the console status.
-Aircraft ICAO addresses are highlighted green when they match an active
+The ADS-B MATCH badge is green when either aircraft endpoint matches an active
 ADS-B track in the map's live aircraft list (not limited to the viewport).
-Highlights follow the map's active/inactive classification and clear when
+The badge and resolved callsigns follow the map's active/inactive classification and clear when
 the ADS-B WebSocket disconnects; ground-station addresses are not highlighted.
 The VDL-M2 layer shows cyan envelope markers for validated H1/M1 `POSS` position
 reports, labeled with the ICAO and message type. Each ICAO/message type keeps a
@@ -267,12 +278,23 @@ its inactive/coasting period, and are permanently removed on disappearance or
 ADS-B disconnection. Reappearing aircraft start fresh; old buffered messages
 are never restored. Reloading the map or changing/restarting the VDL2 feed starts
 a new dot session without replaying its initial buffer. Reading and correlation
-continue while the layer is hidden. The console retains its existing 60-frame
-display/100-frame buffer; newly read batches are sent separately so larger
-batches can still create message dots.
-The VDL2 console adds the extracted position and true track to the report and
-colors extracted coordinates, track, altitude, and XID rounding radius yellow
-by default. Set `vdl2_position_data_colour` in
+continue while the layer is hidden. Live snapshots retain a bounded recent
+buffer; newly read batches are sent separately so larger batches can still
+create message dots. The inspector browses the full current-session history
+independently of that buffer.
+The **EXTRACTED DATA** collection shows bright-yellow chips for available
+positions, altitude, accuracy, true track, predictions, rounding radius, airport
+references and matched IFR identifiers from `DARTS/IFR_WAYPOINTS.geojson`.
+Corresponding values are highlighted yellow in the selected payload. Position,
+prediction and geolocated airport chips focus a separate map highlight without
+changing ADS-B tracks; unavailable airport coordinates are identified in the
+chip tooltip. **IFR chips are informational only**: no plotting, route inference,
+or next/visited semantics. An ADS-B POSITION chip is shown only when an actual
+browser-observed correlation point exists for that message, never by assigning
+the aircraft's current coordinates to an old message.
+The VDL2 console adds the extracted position and true track to the report.
+Inspector chips and extracted payload values are always bright yellow.
+Map message popups use yellow by default; set `vdl2_position_data_colour` in
 `DARTS/runtime_config.json` to an opaque `#RGB` or `#RRGGBB` color to change it,
 then restart DARTS. ADS-C and ACARS position reports require complete, CRC-valid
 messages and valid coordinates; XID locations require an aircraft source,

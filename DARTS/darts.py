@@ -1929,6 +1929,26 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                 })
         elif path == "/api/vdl2-feed":
             self._send_json(get_vdl2_feed_snapshot())
+        elif path == "/api/vdl2-history":
+            params = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            values = params.get("index")
+            if values is not None and (len(values) != 1 or not re.fullmatch(r"[+-]?[0-9]+", values[0])):
+                self._send_json({"error": "index must be an integer"}, status=400)
+                return
+            stream_ids = params.get("stream_id")
+            if stream_ids is not None and (len(stream_ids) != 1 or not stream_ids[0]):
+                self._send_json({"error": "stream_id must be nonempty"}, status=400)
+                return
+            index = None
+            if values is not None:
+                digits = values[0].lstrip("+-").lstrip("0") or "0"
+                index = int(digits) if len(digits) <= 18 else 10**18
+                if values[0].startswith("-"):
+                    index = -index
+            with VDL2_DECODER.lock:
+                result = VDL2_FEED.history(get_vdl2_feed_path(), index, stream_ids[0] if stream_ids else None)
+            status = 409 if result.get("error") == "stream_id mismatch" else (503 if "error" in result else 200)
+            self._send_json(result, status=status)
         elif path == "/api/rx-status":
             now = time.time()
             status_out = {}

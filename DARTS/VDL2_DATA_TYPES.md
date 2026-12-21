@@ -98,8 +98,8 @@ time. A one-decimal-degree display corresponds to a rounding cell of
 approximately 0.1 degrees per axis; an optional conservative circle can show
 the cell's half-diagonal (roughly 4 nautical miles near Sydney). The live map
 plots validated `ac_location` fixes as a point with a dotted circle; the
-console colors its coordinates, altitude, and radius using the configured
-position-data color. This circle is a **coordinate-precision estimate**, not a
+inspector colors its coordinates, altitude, and radius bright yellow. Map
+message popups retain the configured position-data color. This circle is a **coordinate-precision estimate**, not a
 reported or measured accuracy. The marker uses frame capture time and retains
 decoded altitude for map measurement.
 
@@ -159,6 +159,15 @@ ADS-C seconds-past-hour timestamps are resolved against capture time; a Basic
 report missing that field uses capture time. Other VDL2 frames
 can be correlated with an active ADS-B ICAO at the ADS-B position observed on
 receipt; those dots are not positions reported in the VDL2 payload.
+
+The inspector displays one selected decoded message and extracted-data chips.
+LIVE follows newly received frames; history navigation reads any observed
+current-session frame from the source archive without replaying its typing.
+Nested decoded applications remain visible alongside the complete ACARS text.
+Exact IFR identifier matches from `IFR_WAYPOINTS.geojson` appear as informational
+yellow chips and payload highlights only: no map plotting or inferred route role.
+Airport references and reported/predicted positions can focus an independent
+map highlight without changing ADS-B state.
 
 Keep the XID source label distinct from ADS-C and RSI, and describe its circle
 as rounding-derived precision rather than sensor accuracy. See the VDL2 live

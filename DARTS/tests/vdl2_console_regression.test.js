@@ -53,7 +53,7 @@ const context = vm.createContext({
             appendChild(child) { this.children.push(child); },
         }),
         createTextNode: text => ({ textContent: text }),
-        createElement: () => ({ textContent: '', className: '' }),
+        createElement: tag => ({ tagName: tag.toUpperCase(), textContent: '', className: '' }),
     },
     lastAircraftList: [],
     entityCache: {},
@@ -64,6 +64,7 @@ const context = vm.createContext({
     fetch: async () => ({ ok: true, json: async () => ({}) }),
     setInterval() {},
     console,
+    URLSearchParams,
 });
 const typingTimers = new Map();
 let typingTimerId = 0;
@@ -135,7 +136,8 @@ vm.runInContext('renderVdl2Frames()', context);
 assert.ok(element('vdl2-frame-output').textContent.includes('Reg: .VH-YFU Flight: VA0328'));
 assert.ok(element('vdl2-frame-output').textContent.includes('  Message:\n   ' + 'A'.repeat(500)));
 assert.ok(element('vdl2-frame-output').textContent.includes('\n     Second line\n   Third line'));
-assert.ok(!element('vdl2-frame-output').textContent.includes('"extra_payload"'));
+assert.ok(element('vdl2-frame-output').textContent.includes('"extra_payload"'),
+    'nested decoded applications must not be discarded');
 assert.ok(!element('vdl2-frame-output').textContent.startsWith('{'), 'frames use the compact console format');
 assert.ok(element('vdl2-frame-output').textContent.includes('A'.repeat(500)), 'long payloads must not be truncated');
 
@@ -157,28 +159,29 @@ context.sample.vdl2.avlc = {
 vm.runInContext('latestVdl2Frames = [sample]', context);
 context.lastAircraftList = [{ icao: '7cf836', data_tag_inactive: false }];
 vm.runInContext('renderVdl2Frames()', context);
-let highlights = element('vdl2-frame-output').children.filter(child => child.className === 'vdl2-active-icao');
-assert.strictEqual(highlights.length, 1);
-assert.strictEqual(highlights[0].textContent, '7CF836');
+assert.strictEqual(element('vdl2-source').textContent, '7CF836');
+assert.ok(element('vdl2-adsb-match').classes.has('matched'));
 assert.ok(element('vdl2-frame-output').textContent.includes('Destination airport: YAMB'));
 assert.ok(element('vdl2-frame-output').textContent.includes('Aircraft location: -33.6, 150.9 | 4000 ft'));
-assert.ok(!element('vdl2-frame-output').textContent.includes('"raw_extension"'));
+assert.ok(element('vdl2-frame-output').textContent.includes('"raw_extension"'));
 context.lastAircraftList[0].data_tag_inactive = true;
 vm.runInContext('renderVdl2Frames()', context);
-assert.ok(!element('vdl2-frame-output').children.some(child => child.className));
+assert.ok(!element('vdl2-adsb-match').classes.has('matched'));
 context.lastAircraftList = [{ icao: '7CF836', age: 9 }, { icao: '29E498', data_tag_inactive: false }];
 vm.runInContext('renderVdl2Frames()', context);
-assert.strictEqual(element('vdl2-frame-output').children.filter(child => child.className).length, 1, 'ground stations must not highlight');
+assert.ok(element('vdl2-adsb-match').classes.has('matched'));
+context.lastAircraftList = [{ icao: '29E498', data_tag_inactive: false }];
+vm.runInContext('renderVdl2Frames()', context);
+assert.ok(!element('vdl2-adsb-match').classes.has('matched'), 'ground stations must not count as ADS-B matches');
 context.lastAircraftList = [{ icao: '7CF836', age: 10 }];
 vm.runInContext('renderVdl2Frames()', context);
-assert.ok(!element('vdl2-frame-output').children.some(child => child.className));
+assert.ok(!element('vdl2-adsb-match').classes.has('matched'));
 context.sample.vdl2.avlc.dst = { addr: '7CF836', type: 'Aircraft' };
 context.sample.vdl2.avlc.src = { addr: '29E498', type: 'Ground station' };
 context.lastAircraftList = [{ icao: '7CF836', data_tag_inactive: false }];
 vm.runInContext('renderVdl2Frames()', context);
-highlights = element('vdl2-frame-output').children.filter(child => child.className);
-assert.strictEqual(highlights.length, 1, 'uplink aircraft destinations must highlight');
-assert.strictEqual(highlights[0].textContent, '7CF836');
+assert.ok(element('vdl2-adsb-match').classes.has('matched'), 'uplink aircraft destinations must match');
+assert.strictEqual(element('vdl2-destination').textContent, '7CF836');
 
 element('btn-vdl2-toggle').click();
 assert.strictEqual(element('vdl2-console').style.display, 'none');
@@ -315,7 +318,7 @@ assert.strictEqual(context.measureEndEntityId, adscId,
     'measurement can run from a waypoint to an ADS-C report');
 
 vm.runInContext("selectedVdl2Position = null; latestVdl2Frames = [positionRecord]; latestVdl2Coordinates = ['POSS32433E149269']; renderVdl2Frames()", context);
-assert.ok(element('vdl2-frame-output').textContent.includes('7C7A49 (Aircraft) -> ?: Command'));
+assert.strictEqual(element('vdl2-source').textContent, '7C7A49');
 assert.ok(element('vdl2-frame-output').textContent.includes('  Message:\n   POSS32433E149269,SPLIZ,041237,390,'),
     'coordinate highlighting must preserve the formatted ACARS message');
 assert.strictEqual(element('vdl2-frame-output').children.filter(
@@ -437,8 +440,8 @@ assert.strictEqual(drawCalls.length, 0, 'hidden layer must not draw positions');
     vm.runInContext('vdl2LayerVisible = true; vdl2PositionHitboxes = [{x: 149.4, y: 32.7, position}]; showVdl2Position(position)', context);
     await vm.runInContext('pollVdl2Feed()', context);
     finishTyping();
-    assert.ok(element('vdl2-frame-output').textContent.includes('Destination airport: YAMB'),
-        'the console keeps showing other frames while an envelope is selected');
+    assert.ok(!element('vdl2-frame-output').textContent.includes('Destination airport: YAMB'),
+        'the inspector shows only the latest selected frame, not the previous stack');
     assert.ok(element('vdl2-frame-output').textContent.includes('  Message:\n   POSS32433E149269'));
     assert.strictEqual(element('vdl2-feed-status').textContent, 'Watching · 2 frames');
     assert.strictEqual(element('vdl2-message-popup').style.display, 'block');
@@ -624,8 +627,8 @@ assert.strictEqual(drawCalls.length, 0, 'hidden layer must not draw positions');
     assert.strictEqual(typingTimers.size, 0, 'unchanged polling does not replay typing');
     context.airportRecord.vdl2.avlc.acars.msg_text += '\nNew message tail';
     vm.runInContext('renderVdl2Frames(true)', context);
-    assert.strictEqual(element('vdl2-frame-output').textContent, completedText,
-        'existing console prefix stays visible');
+    assert.strictEqual(element('vdl2-frame-output').textContent, '',
+        'new message starts fresh instead of retaining the previous payload');
     finishTyping();
     assert.ok(element('vdl2-frame-output').textContent.endsWith('New message tail'));
     context.airportRecord.vdl2.avlc.acars.msg_text += '\nHidden tail';
@@ -635,6 +638,122 @@ assert.strictEqual(drawCalls.length, 0, 'hidden layer must not draw positions');
     assert.strictEqual(typingTimers.size, 0, 'hiding the console cancels animation');
     assert.ok(element('vdl2-frame-output').textContent.endsWith('Hidden tail'),
         'hiding does not lose unrevealed message content');
+
+    context.inspectorRecord = {
+        vdl2: {
+            t: {sec: Date.UTC(2026, 11, 21, 14, 30) / 1000}, freq: 136975000,
+            avlc: {src: {addr: '7C6DD9', type: 'Aircraft'},
+                acars: {msg_text: 'CURRENT YSSY TESAT SS502 TESAT123 <script>'}},
+        },
+    };
+    context.inspectorFeed = {
+        configured: true, stream_id: 'inspector-session', path: 'session.json',
+        history_total: 101, frames: [context.airportRecord, context.inspectorRecord], frame_ids: [100, 101],
+        frame_airports: [[], ['YSSY']],
+        frame_airport_positions: [[], [{code: 'YSSY', lat: -33.95, lon: 151.18, name: 'Sydney'}]],
+        frame_ifr_waypoints: [[], ['TESAT', 'SS502']],
+    };
+    element('vdl2-console').style.display = 'flex';
+    vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
+    assert.strictEqual(typingTimers.size, 0, 'initial buffer is shown without replaying animation');
+    assert.strictEqual(element('vdl2-message-index').textContent, '101 / 101');
+    assert.ok(element('vdl2-frame-output').textContent.includes('CURRENT'));
+    assert.ok(!element('vdl2-frame-output').textContent.includes('Hidden tail'), 'only the selected payload is present');
+    assert.ok(element('vdl2-times').textContent.includes('ZULU 14:30:00 21DEC26'));
+    assert.ok(element('vdl2-times').textContent.includes('AEDT 01:30:00 22DEC26'), 'Sydney uses the selected reception date across midnight');
+    assert.ok(vm.runInContext("vdl2ReceptionTime(Date.UTC(2026, 6, 1) / 1000, 'Australia/Sydney', '')", context).startsWith('AEST 10:00:00'));
+    const extracted = element('vdl2-extracted-data').children;
+    assert.strictEqual(extracted.find(chip => chip.textContent === 'YSSY').tagName, 'BUTTON');
+    assert.ok(extracted.filter(chip => chip.textContent.startsWith('IFR:')).every(
+        chip => chip.tagName === 'SPAN' && !chip.onclick), 'IFR matches are informational, never map controls');
+    assert.deepStrictEqual(element('vdl2-frame-output').children.filter(
+        child => child.className === 'vdl2-position-data').map(child => child.textContent), ['YSSY', 'TESAT', 'SS502'],
+    'yellow matching keeps exact alphanumeric waypoint boundaries and literal payload text');
+    assert.ok(element('vdl2-frame-output').textContent.includes('<script>'));
+
+    context.inspectorFeed.history_total = 102;
+    context.inspectorFeed.frame_ids = [101, 102];
+    vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
+    assert.strictEqual(element('vdl2-frame-output').textContent, '',
+        'a genuinely new frame types out even when its payload equals the previous frame');
+    const [newTimer, newTick] = typingTimers.entries().next().value;
+    typingTimers.delete(newTimer);
+    newTick();
+    const selectedNodes = element('vdl2-frame-output').children;
+    const revealedText = element('vdl2-frame-output').textContent;
+    vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
+    assert.strictEqual(element('vdl2-frame-output').children, selectedNodes);
+    assert.strictEqual(element('vdl2-frame-output').textContent, revealedText,
+        'identical polls preserve in-progress typing');
+    finishTyping();
+    await vm.runInContext('toggleVdl2Live()', context);
+    const pausedPayload = element('vdl2-frame-output').textContent;
+    const pausedNodes = element('vdl2-frame-output').children;
+    element('vdl2-frame-output').scrollTop = 43;
+    context.inspectorFeed.history_total = 200;
+    context.inspectorFeed.frame_ids = [199, 200];
+    vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
+    assert.strictEqual(element('vdl2-frame-output').textContent, pausedPayload);
+    assert.strictEqual(element('vdl2-frame-output').children, pausedNodes);
+    assert.strictEqual(element('vdl2-frame-output').scrollTop, 43);
+    assert.strictEqual(element('vdl2-message-index').textContent, '102 / 200');
+    assert.strictEqual(element('vdl2-newer-count').textContent, '98 newer');
+    assert.strictEqual(typingTimers.size, 0, 'new frames do not disturb browsing');
+    context.lastAircraftList = [{icao: '7C6DD9', callsign: ' LIVE123 ', data_tag_inactive: false}];
+    vm.runInContext('renderVdl2Frames()', context);
+    assert.strictEqual(element('vdl2-source-callsign').textContent, 'LIVE123');
+    assert.strictEqual(element('vdl2-frame-output').children, pausedNodes, 'ADS-B refresh does not rebuild the payload');
+    assert.strictEqual(element('vdl2-frame-output').scrollTop, 43);
+
+    const pendingHistory = [];
+    context.fetch = url => new Promise(resolve => pendingHistory.push({url, resolve}));
+    const firstHistory = vm.runInContext('selectVdl2History(1)', context);
+    const secondHistory = vm.runInContext('selectVdl2History(0)', context);
+    assert.ok(pendingHistory[1].url.includes('index=0'), 'history includes messages outside the recent buffer');
+    assert.ok(pendingHistory[1].url.includes('stream_id=inspector-session'));
+    const historicalRecord = text => ({vdl2: {avlc: {acars: {msg_text: text}}}});
+    const historyResult = (index, text) => ({
+        ok: true, json: async () => ({stream_id: 'inspector-session', path: 'session.json', total: 200, index,
+            frame: {id: index + 1, record: historicalRecord(text), airport_codes: [], ifr_waypoints: []}}),
+    });
+    pendingHistory[1].resolve(historyResult(0, 'FIRST SESSION MESSAGE'));
+    await secondHistory;
+    pendingHistory[0].resolve(historyResult(1, 'STALE RESPONSE'));
+    await firstHistory;
+    assert.ok(element('vdl2-frame-output').textContent.includes('FIRST SESSION MESSAGE'));
+    assert.ok(!element('vdl2-frame-output').textContent.includes('STALE RESPONSE'));
+    assert.strictEqual(element('vdl2-message-index').textContent, '1 / 200');
+    assert.strictEqual(typingTimers.size, 0, 'historical selection never animates');
+    context.fetch = async () => ({ok: false, status: 503, json: async () => ({error: 'archive unavailable'})});
+    await vm.runInContext('selectVdl2History(4)', context);
+    assert.ok(element('vdl2-inspector-notice').textContent.includes('archive unavailable'));
+    assert.ok(element('vdl2-frame-output').textContent.includes('FIRST SESSION MESSAGE'), 'history failure preserves selection');
+    context.fetch = async () => { throw new Error('connection lost'); };
+    await vm.runInContext('pollVdl2Feed()', context);
+    assert.ok(element('vdl2-feed-status').textContent.includes('connection lost'));
+    assert.ok(element('vdl2-frame-output').textContent.includes('FIRST SESSION MESSAGE'), 'temporary API failure preserves selected payload');
+    vm.runInContext("vdl2MapHighlight = {lat: -1, lon: 1};", context);
+    element('vdl2-inspector-notice').textContent = 'Old historical position';
+    context.fetch = async () => ({ok: true, json: async () => context.inspectorFeed});
+    await vm.runInContext('toggleVdl2Live()', context);
+    assert.strictEqual(element('vdl2-message-index').textContent, '200 / 200');
+    assert.strictEqual(typingTimers.size, 0, 'returning LIVE does not retype buffered messages');
+    assert.ok(element('vdl2-frame-output').textContent.includes('CURRENT'));
+    assert.strictEqual(vm.runInContext('vdl2MapHighlight', context), null, 'changing selected frames clears the previous map highlight');
+    assert.strictEqual(element('vdl2-inspector-notice').textContent, '');
+
+    context.fetch = url => new Promise(resolve => pendingHistory.push({url, resolve}));
+    const changedSessionRequest = vm.runInContext('selectVdl2History(0)', context);
+    context.inspectorFeed.stream_id = 'new-session';
+    context.inspectorFeed.history_total = 1;
+    context.inspectorFeed.frame_ids = [1];
+    context.inspectorFeed.frames = [historicalRecord('NEW SESSION')];
+    vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
+    pendingHistory[2].resolve(historyResult(0, 'OLD SESSION RESPONSE'));
+    await changedSessionRequest;
+    assert.ok(!element('vdl2-frame-output').textContent.includes('OLD SESSION RESPONSE'),
+        'session changes invalidate outstanding history requests');
+    assert.strictEqual(element('vdl2-message-index').textContent, '0 / 1');
 
     context.soundFeed = {
         stream_id: 'sound-stream', path: 'sound-feed.json', frame_ids: [1, 2],
