@@ -8,6 +8,7 @@ import time
 import uuid
 
 
+OBSERVER_BATCH_SIZE = 256
 AIRPORT_CODE_RE = re.compile(r"(?<![A-Z0-9])([A-Z]{4})(?![A-Z0-9])")
 WAYPOINT_CODE_RE = re.compile(r"(?<![A-Z0-9])([A-Z0-9]+)(?![A-Z0-9])")
 
@@ -652,21 +653,32 @@ class Vdl2JsonFeed:
             return {"stream_id": self.stream_id, "path": state["path"],
                     "total": total, "index": selected, "frame": frame}
 
-    def snapshot(self, path):
+    def snapshot(self, path, observer=None):
         with self.lock:
             new_frames = self._ingest(path)
             state = self.state
-            missing = len(state["history"]) - len(new_frames) - state["snapshot_cursor"]
-            if missing > 0:
-                try:
+            if observer is None:
+                missing = len(state["history"]) - len(new_frames) - state["snapshot_cursor"]
+                if missing > 0:
+                    try:
+                        with open(state["path"], "rb") as feed_file:
+                            new_frames = [self._read_entry(feed_file, i) for i in
+                                          range(state["snapshot_cursor"], state["snapshot_cursor"] + missing)] + new_frames
+                    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                        # Preserve the cursor so a temporarily unavailable archive can be retried.
+                        missing = -1
+                if missing >= 0:
+                    state["snapshot_cursor"] = len(state["history"])
+            else:
+                cursor, stream_id = observer
+                new_frames = []
+                observer_cursor = len(state["history"])
+                if (stream_id == self.stream_id and isinstance(cursor, int)
+                        and 0 <= cursor < len(state["history"])):
+                    observer_cursor = min(cursor + OBSERVER_BATCH_SIZE, len(state["history"]))
                     with open(state["path"], "rb") as feed_file:
-                        new_frames = [self._read_entry(feed_file, i) for i in
-                                      range(state["snapshot_cursor"], state["snapshot_cursor"] + missing)] + new_frames
-                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-                    # Preserve the cursor so a temporarily unavailable archive can be retried.
-                    missing = -1
-            if missing >= 0:
-                state["snapshot_cursor"] = len(state["history"])
+                        new_frames = [self._read_entry(feed_file, i)
+                                      for i in range(cursor, observer_cursor)]
             now = time.time()
             state["positions"] = {
                 key: [
@@ -678,7 +690,7 @@ class Vdl2JsonFeed:
             state["positions"] = {
                 key: history for key, history in state["positions"].items() if history
             }
-            return {
+            result = {
                 "path": path,
                 "configured": bool(path),
                 "connected": bool(path) and not state["error"],
@@ -702,3 +714,13 @@ class Vdl2JsonFeed:
                     position for history in state["positions"].values() for position in history
                 ],
             }
+            if observer is not None:
+                result["observer_cursor"] = observer_cursor
+                if observer_cursor < len(state["history"]):
+                    indexes = [i for i, frame_id in enumerate(result["frame_ids"])
+                               if frame_id <= observer_cursor]
+                    for key in ("frames", "frame_coordinates", "frame_ads_c", "frame_positions",
+                                "frame_airports", "frame_airport_positions", "frame_ifr_waypoints",
+                                "frame_ids"):
+                        result[key] = [result[key][i] for i in indexes]
+            return result

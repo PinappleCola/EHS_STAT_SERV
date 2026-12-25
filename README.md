@@ -124,6 +124,86 @@ documents that dependency rather than the DARTS application.
 
 ---
 
+## Private visitor view
+
+The optional visitor gateway serves a separate, read-only map and grid without
+changing the local DARTS controls. Its map disables receiver, configuration,
+element-management and export controls and omits the IFR waypoint layer.
+The gateway blocks control APIs and discards visitor WebSocket messages; it
+does not forward local Stream Deck commands to visitors.
+Visitor WebSocket snapshots omit local audit configuration, audit alerts,
+waypoint scoring and server performance metrics. As a result, live audit alerts
+and waypoint scoring indicators are not available in the visitor map. Aircraft
+and VDL-M2 data remain available; local system logs, receiver identifiers and
+local feed paths are omitted from visitor responses.
+
+Hosting is **off by default** on every DARTS installation and does not start
+automatically when DARTS starts. On the hosting PC, open the local map at
+`http://localhost:8766/map` and select **WEB HOSTING**. The menu saves settings
+for that PC and starts or stops both the visitor gateway and its Cloudflare
+tunnel process. It cannot control hosting on another PC. Stopping hosting
+leaves DARTS running.
+
+One-time Cloudflare setup on the hosting PC:
+
+1. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
+   and make it available on your PATH, or provide its full executable path in
+   the menu.
+2. Create a **locally managed** tunnel. In a terminal, run
+   `cloudflared tunnel login`, then `cloudflared tunnel create darts-live`.
+   Cloudflare prints the tunnel ID and the path to its credentials JSON file.
+   Keep that file and the Cloudflare login certificate private.
+3. Create a DNS route with
+   `cloudflared tunnel route dns darts-live live.example.com`, replacing the
+   hostname with your own. Resolve any existing DNS record conflict in
+   Cloudflare rather than replacing an unrelated site.
+4. Configure a Cloudflare Access application and restrictive allow policy for
+   the **entire** hostname. In WEB HOSTING, enter the hostname, tunnel ID,
+   credential file path and cloudflared path. Enter your Access team domain
+   (`https://YOUR-TEAM.cloudflareaccess.com`) and the application's Audience
+   (AUD) tag from the Zero Trust dashboard. The credential file contents never
+   go into the menu. Confirm Access is configured, then select **START HOSTING**.
+
+The gateway validates a Cloudflare Access application token on every HTTP
+request and WebSocket connection, including its signature, issuer, audience
+and expiration. Requests without a valid token are denied even if the public
+hostname is accidentally left unprotected. A WebSocket closes when its token
+expires; reload the page to reconnect. The gateway must reach your team's
+Cloudflare Access signing-key endpoint and fails closed if it cannot validate
+the token. This check does not verify the allow policy itself: test that
+unapproved visitors are denied. Hosting requires Python 3.9.2 or newer;
+other DARTS functions continue to support Python 3.8.
+
+The menu starts only processes it owns; it does not stop independently run
+cloudflared services or other tunnel replicas. Its status reports whether those
+processes are running, **not** whether Cloudflare is connected, Access is
+enforced, or visitors can reach the site. Settings are saved in the ignored
+`DARTS/hosting.local.json` file; it contains paths and identifiers, not the
+credential file contents. Hosting is stopped when DARTS exits normally.
+
+For manual troubleshooting, the gateway can also be started separately with
+`DARTS\.venv\Scripts\python.exe DARTS\visitor_gateway.py --access-team https://YOUR-TEAM.cloudflareaccess.com --access-audience YOUR-APP-AUD`
+on Windows, or the equivalent `DARTS/.venv/bin/python` command on Linux. It listens only on
+`127.0.0.1:8767`, with local pages at `/map` and `/grid`. If DARTS uses
+non-default ports, pass `--http-port` and `--ws-port`; `--port` changes the
+gateway port. The menu does not manage a gateway started this way.
+
+**The gateway requires Cloudflare Access to authenticate visitors.** Before
+publishing it, configure Cloudflare Access for the entire visitor hostname with a restrictive allow
+policy. The menu generates tunnel routing only to `http://127.0.0.1:8767`. Keep
+ports 8765, 8766 and 8767 closed to the internet; do not forward them on the
+router or point the tunnel at DARTS's local control ports. Verify that an
+unauthorized browser is denied, an approved user can access both pages, and
+the WebSocket connects through the same protected hostname. Never share
+Cloudflare tunnel tokens or login codes. The gateway must remain running for
+visitors to see the site.
+
+Each viewer adds a DARTS WebSocket client and can request trail history. Monitor
+receiver performance, CPU and network use when introducing visitors; the
+gateway does not guarantee unchanged processing or delivery latency.
+
+---
+
 ## Sound alerts
 
 - Put alert WAV files in `DARTS/SOUND_FILES/` using `XX_description.wav`.

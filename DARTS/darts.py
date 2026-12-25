@@ -38,6 +38,10 @@ try:
 except ImportError:
     from DARTS.vdl2_decoder import DEFAULT_DECODER_CONFIG, Vdl2Decoder, validate_decoder_config
 try:
+    from hosting_manager import HostingManager
+except ImportError:
+    from DARTS.hosting_manager import HostingManager
+try:
     from trail_export3d import TRAIL_TELEMETRY_COLUMNS, Export3DStore, build_geojson3d, stream_geojson3d, parse_daily_time, run_daily_exports, next_scheduled_run, previous_scheduled_run
 except ImportError:
     from DARTS.trail_export3d import TRAIL_TELEMETRY_COLUMNS, Export3DStore, build_geojson3d, stream_geojson3d, parse_daily_time, run_daily_exports, next_scheduled_run, previous_scheduled_run
@@ -1632,6 +1636,7 @@ BAUD = RUNTIME_CONFIG["baud"]
 WS_HOST = RUNTIME_CONFIG["ws_host"]
 WS_PORT = RUNTIME_CONFIG["ws_port"]
 HTTP_PORT = RUNTIME_CONFIG["http_port"]
+HOSTING_MANAGER = HostingManager(BASE_DIR, HTTP_PORT, WS_PORT)
 WS_LOOP = None
 WS_CLIENTS = set()
 UI_COMMANDS = (
@@ -1690,6 +1695,20 @@ def get_vdl2_feed_snapshot():
 # ==========================================
 class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
     """Lightweight HTTP handler serving field registry and grid config endpoints."""
+
+    def _allow_hosting_control(self, require_origin=False):
+        expected_host = f"localhost:{self.server.server_port}"
+        origin = self.headers.get("Origin")
+        allowed = (
+            ipaddress.ip_address(self.client_address[0]).is_loopback
+            and self.headers.get("Host", "").lower() == expected_host
+            and self.headers.get("X-DARTS-Hosting") == "1"
+            and (origin == f"http://{expected_host}" if origin or require_origin
+                 else self.headers.get("Sec-Fetch-Site") == "same-origin")
+        )
+        if not allowed:
+            self._send_json({"error": f"Open http://{expected_host}/map on this PC to manage hosting"}, status=403)
+        return allowed
 
     def _allow_decoder_control(self):
         origin = self.headers.get("Origin")
@@ -1873,11 +1892,20 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, query = self._parse_request_target()
-        if path == "/api/fields":
+        if path == "/api/hosting":
+            if not self._allow_hosting_control():
+                return
+            try:
+                self._send_json(HOSTING_MANAGER.status())
+            except (OSError, ValueError) as exc:
+                self._send_json({"error": str(exc)}, status=500)
+        elif path == "/api/fields":
             # Return the complete field registry so frontends can build column pickers
             self._send_json(FIELD_REGISTRY)
         elif path == "/api/map-data":
             self._send_json(get_map_data_snapshot())
+        elif path == "/api/visitor-map-data":
+            self._send_json(get_map_data_snapshot(include_ifr=False))
         elif path == "/api/ultra-style":
             self._send_json(normalize_ultra_style(RUNTIME_CONFIG))
         elif path == "/api/data-tag-style":
@@ -1927,6 +1955,24 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                     "config": RUNTIME_CONFIG.get("vdl2_decoder", DEFAULT_DECODER_CONFIG),
                     "status": VDL2_DECODER.status(),
                 })
+        elif path == "/api/vdl2-observer":
+            params = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            cursors, stream_ids = params.get("cursor"), params.get("stream_id")
+            if cursors is None and stream_ids is None:
+                observer = (None, None)
+            elif (cursors is None or stream_ids is None or len(cursors) != 1
+                  or len(stream_ids) != 1 or not re.fullmatch(r"[0-9]{1,18}", cursors[0])
+                  or not re.fullmatch(r"[0-9a-f]{32}", stream_ids[0])):
+                self._send_json({"error": "Invalid observer cursor or stream_id"}, status=400)
+                return
+            else:
+                observer = (int(cursors[0]), stream_ids[0])
+            try:
+                with VDL2_DECODER.lock:
+                    self._send_json(VDL2_FEED.snapshot(get_vdl2_feed_path(), observer=observer))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                print(f"ERROR: VDL2 observer read failed: {exc}")
+                self._send_json({"error": "VDL2 observer read failed; see server log"}, status=503)
         elif path == "/api/vdl2-feed":
             self._send_json(get_vdl2_feed_snapshot())
         elif path == "/api/vdl2-history":
@@ -1995,7 +2041,36 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         path, _query = self._parse_request_target()
-        if path == "/api/ui-command":
+        if path == "/api/hosting":
+            if not self._allow_hosting_control(require_origin=True):
+                return
+            if self.headers.get_content_type() != "application/json":
+                self._send_json({"error": "Content-Type must be application/json"}, status=400)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= 8192:
+                    raise ValueError("Invalid request length")
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid hosting request")
+                if data.get("action") == "save":
+                    HOSTING_MANAGER.save(data.get("config"))
+                    state = HOSTING_MANAGER.status()
+                elif data.get("action") == "start" and data.get("access_confirmed") is True:
+                    state = HOSTING_MANAGER.start()
+                elif data.get("action") == "stop":
+                    state = HOSTING_MANAGER.stop()
+                else:
+                    raise ValueError("Choose save, stop, or start with Cloudflare Access confirmed")
+                self._send_json(state)
+            except (ValueError, UnicodeDecodeError) as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            except RuntimeError as exc:
+                self._send_json({"error": str(exc)}, status=409)
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self._send_json({"error": f"Hosting operation failed: {exc}"}, status=500)
+        elif path == "/api/ui-command":
             try:
                 length = int(self.headers.get("Content-Length", 0))
                 if length < 0:
@@ -2824,11 +2899,15 @@ def save_airspace():
         print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Error saving 'AERODROME.geojson': {exc}{ANSI.RESET}")
 
 
-def get_map_data_snapshot():
+def get_map_data_snapshot(include_ifr=True):
     with MAP_DATA_LOCK:
+        sources = {
+            key: value for key, value in MAP_GEOJSON.items()
+            if include_ifr or key != "ifr_waypoints"
+        }
         return {
             "revision": MAP_DATA_REVISION,
-            "sources": copy.deepcopy(MAP_GEOJSON),
+            "sources": copy.deepcopy(sources),
         }
 
 
@@ -5590,3 +5669,4 @@ if __name__ == "__main__":
     except KeyboardInterrupt: print(f"\n{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Shutting down Tactical Matrix...{ANSI.RESET}")
     finally:
         VDL2_DECODER.stop()
+        HOSTING_MANAGER.stop()
