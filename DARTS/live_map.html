@@ -123,7 +123,7 @@
         .elem-colour-swatch { width: 28px; height: 22px; padding: 1px; border: 1px solid #475569; border-radius: 3px; cursor: pointer; background: transparent; }
 
         /* RX Config Modal */
-        #rx-config-modal {
+        #rx-config-modal, #hosting-modal {
             display: none; position: absolute; top: 70px; left: 50%; transform: translateX(-50%);
             width: 480px; max-height: calc(100vh - 100px); background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(8px);
             border: 1px solid #38bdf8; border-radius: 6px; z-index: 200;
@@ -252,7 +252,7 @@
         .hud-top.osd-hidden > :not(.brand),
         .hud-top.menus-hidden .left-controls, .hud-top.menus-hidden .right-controls, .hud-top.menus-hidden .map-luma,
         .hud-top.timeline-hidden .timeline,
-        body.osd-hidden #rx-config-modal, body.osd-hidden #audit-modal,
+        body.osd-hidden #rx-config-modal, body.osd-hidden #hosting-modal, body.osd-hidden #audit-modal,
         body.osd-hidden #audit-hud, body.osd-hidden #db-modal, body.osd-hidden #wpt-form,
         body.osd-hidden #tag-config-modal, body.osd-hidden #vdl2-console,
         body.osd-hidden #vdl2-message-popup { visibility: hidden !important; pointer-events: none !important; }
@@ -328,6 +328,7 @@
             <button id="btn-rx-config" class="btn-action" onclick="toggleRxConfigModal()">DECODER MANAGER</button>
             <button id="btn-audit" class="btn-action" onclick="toggleAuditModal()">AUDIT CONFIG</button>
             <button class="btn-action" onclick="openTagConfig()">DATA TAG CONFIG</button>
+            <button id="btn-hosting" class="btn-action" onclick="toggleHostingModal()">WEB HOSTING</button>
             <div class="control-gap"></div>
             <button id="btn-export-geojson-3d" class="btn-action">EXPORT GEO + ALT</button>
             <button id="btn-export-geojson" class="btn-action">EXPORT GEO</button>
@@ -364,6 +365,35 @@
                 <div class="slider-track"></div>
                 <input type="range" id="trail-min" min="0" max="1440" step="0.1" value="0" aria-label="Trail range start">
                 <input type="range" id="trail-max" min="0" max="1440" step="0.1" value="1440" aria-label="Trail range end">
+            </div>
+        </div>
+    </div>
+
+    <div id="hosting-modal">
+        <div class="rx-modal-header">
+            <span>WEB HOSTING</span>
+            <button type="button" class="db-header-btn" onclick="toggleHostingModal()">CLOSE</button>
+        </div>
+        <div class="rx-modal-body">
+            <div id="hosting-local-only" hidden>Open <a href="http://localhost:8766/map">the local map on this PC</a> to manage hosting.</div>
+            <div id="hosting-controls">
+                <p>Hosting is off until you start it. Stopping it leaves DARTS running.</p>
+                <p id="hosting-status" role="status">Checking hosting status...</p>
+                <p id="hosting-error" role="alert" style="color:#fca5a5"></p>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-hostname">HOSTNAME</label><input class="rx-input" id="hosting-hostname" placeholder="live.example.com"></div>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-tunnel-id">TUNNEL ID</label><input class="rx-input" id="hosting-tunnel-id" placeholder="Cloudflare tunnel UUID"></div>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-credentials">CREDENTIAL FILE</label><input class="rx-input" id="hosting-credentials" placeholder="Path to tunnel credentials JSON"></div>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-cloudflared">CLOUDFLARED</label><input class="rx-input" id="hosting-cloudflared" placeholder="cloudflared or path to executable"></div>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-access-team">ACCESS TEAM URL</label><input class="rx-input" id="hosting-access-team" placeholder="https://your-team.cloudflareaccess.com"></div>
+                <div class="rx-input-row"><label class="rx-input-label" style="width:130px" for="hosting-access-audience">ACCESS APP AUD</label><input class="rx-input" id="hosting-access-audience" placeholder="Application audience tag"></div>
+                <p>Create a locally managed Cloudflare tunnel first. The credential file stays on this PC; do not paste its contents here. See the Private visitor view section in the README for setup.</p>
+                <label><input id="hosting-access-confirm" type="checkbox"> I configured Cloudflare Access to protect the entire hostname.</label>
+                <p>The visitor gateway requires valid Cloudflare Access tokens. Verify Access blocks unapproved visitors before sharing the link. A running tunnel process does not confirm the site is reachable or its policy is correct.</p>
+                <div class="rx-btn-row">
+                    <button id="hosting-save" class="btn-rx-mode" type="button" onclick="saveHosting()">SAVE SETTINGS</button>
+                    <button id="hosting-start" class="btn-rx-mode" type="button" onclick="startHosting()">START HOSTING</button>
+                    <button id="hosting-stop" class="btn-rx-mode" type="button" onclick="stopHosting()">STOP HOSTING</button>
+                </div>
             </div>
         </div>
     </div>
@@ -694,6 +724,110 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         // --- DUAL RECEIVER MANAGEMENT ---
         // =============================================
         const HTTP_API = 'http://localhost:8766';
+        let hostingPoll = null;
+        let hostingBusy = false;
+
+        async function hostingRequest(data) {
+            const options = {headers: {'X-DARTS-Hosting': '1'}, cache: 'no-store'};
+            if (data) {
+                options.method = 'POST';
+                options.headers['Content-Type'] = 'application/json';
+                options.body = JSON.stringify(data);
+            }
+            const response = await fetch(`${HTTP_API}/api/hosting`, options);
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || `Hosting request failed (${response.status})`);
+            return result;
+        }
+
+        function renderHosting(state, populate = false) {
+            const gateway = state.gateway_running ? 'running' : 'off';
+            const tunnel = state.tunnel_process_running ? 'process running (connection not verified)' : 'off';
+            document.getElementById('hosting-status').textContent = `Visitor gateway: ${gateway}. Cloudflare: ${tunnel}.`;
+            document.getElementById('hosting-error').textContent = state.error || '';
+            const running = state.gateway_running || state.tunnel_process_running;
+            for (const id of ['hosting-hostname', 'hosting-tunnel-id', 'hosting-credentials', 'hosting-cloudflared', 'hosting-access-team', 'hosting-access-audience', 'hosting-save', 'hosting-start']) {
+                document.getElementById(id).disabled = running || hostingBusy;
+            }
+            document.getElementById('hosting-stop').disabled = !running || hostingBusy;
+            if (populate) {
+                document.getElementById('hosting-hostname').value = state.config.hostname;
+                document.getElementById('hosting-tunnel-id').value = state.config.tunnel_id;
+                document.getElementById('hosting-credentials').value = state.config.credentials_file;
+                document.getElementById('hosting-cloudflared').value = state.config.cloudflared;
+                document.getElementById('hosting-access-team').value = state.config.access_team;
+                document.getElementById('hosting-access-audience').value = state.config.access_audience;
+            }
+        }
+
+        async function refreshHosting(populate = false) {
+            if (hostingBusy) return;
+            try {
+                renderHosting(await hostingRequest(), populate);
+            } catch (error) {
+                document.getElementById('hosting-status').textContent = 'Hosting status unavailable.';
+                document.getElementById('hosting-error').textContent = error.message;
+                for (const id of ['hosting-save', 'hosting-start', 'hosting-stop']) document.getElementById(id).disabled = true;
+            }
+        }
+
+        function toggleHostingModal() {
+            const modal = document.getElementById('hosting-modal');
+            const opening = modal.style.display !== 'flex';
+            modal.style.display = opening ? 'flex' : 'none';
+            if (hostingPoll) clearInterval(hostingPoll);
+            hostingPoll = null;
+            if (!opening) return;
+            const local = location.origin === HTTP_API;
+            document.getElementById('hosting-local-only').hidden = local;
+            document.getElementById('hosting-controls').hidden = !local;
+            if (local) {
+                refreshHosting(true);
+                hostingPoll = setInterval(() => refreshHosting(), 3000);
+            }
+        }
+
+        function hostingConfig() {
+            return {
+                hostname: document.getElementById('hosting-hostname').value,
+                tunnel_id: document.getElementById('hosting-tunnel-id').value,
+                credentials_file: document.getElementById('hosting-credentials').value,
+                cloudflared: document.getElementById('hosting-cloudflared').value,
+                access_team: document.getElementById('hosting-access-team').value,
+                access_audience: document.getElementById('hosting-access-audience').value,
+            };
+        }
+
+        async function hostingAction(action) {
+            if (hostingBusy) return;
+            if (action === 'start' && !document.getElementById('hosting-access-confirm').checked) {
+                document.getElementById('hosting-error').textContent = 'Configure Cloudflare Access and confirm it above before starting.';
+                return;
+            }
+            hostingBusy = true;
+            for (const id of ['hosting-save', 'hosting-start', 'hosting-stop']) document.getElementById(id).disabled = true;
+            try {
+                let state;
+                if (action === 'save' || action === 'start') {
+                    state = await hostingRequest({action: 'save', config: hostingConfig()});
+                }
+                if (action === 'start') state = await hostingRequest({action: 'start', access_confirmed: true});
+                if (action === 'stop') {
+                    state = await hostingRequest({action: 'stop'});
+                    document.getElementById('hosting-access-confirm').checked = false;
+                }
+                hostingBusy = false;
+                renderHosting(state, true);
+            } catch (error) {
+                hostingBusy = false;
+                await refreshHosting();
+                document.getElementById('hosting-error').textContent = error.message;
+            }
+        }
+
+        function saveHosting() { return hostingAction('save'); }
+        function startHosting() { return hostingAction('start'); }
+        function stopHosting() { return hostingAction('stop'); }
         async function loadUltraStyle() {
             try {
                 const response = await fetch(`${HTTP_API}/api/ultra-style`);

@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 from DARTS.vdl2_feed import Vdl2JsonFeed
 
@@ -70,6 +71,37 @@ class Vdl2HistoryTests(unittest.TestCase):
         self.assertEqual(self.feed.snapshot(str(self.path))["new_frames"], [])
         self.append(b' {}}\n')
         self.assertEqual(self.feed.history(str(self.path))["total"], 111)
+
+    def test_independent_observers_do_not_consume_local_or_each_others_frames(self):
+        first = self.feed.snapshot(str(self.path), observer=(None, None))
+        stream_id = first["stream_id"]
+        records = [self.record(f"message {i}") for i in range(500)]
+        self.append(b"".join((json.dumps(item) + "\n").encode() for item in records))
+        one = self.feed.snapshot(str(self.path), observer=(0, stream_id))
+        two = self.feed.snapshot(str(self.path), observer=(0, stream_id))
+        one_more = self.feed.snapshot(str(self.path), observer=(one["observer_cursor"], stream_id))
+        two_more = self.feed.snapshot(str(self.path), observer=(two["observer_cursor"], stream_id))
+        local = self.feed.snapshot(str(self.path))
+        for first_batch, second_batch in ((one, one_more), (two, two_more)):
+            self.assertEqual(first_batch["observer_cursor"], 256)
+            self.assertTrue(all(frame_id <= 256 for frame_id in first_batch["frame_ids"]))
+            self.assertEqual(second_batch["observer_cursor"], len(records))
+            self.assertEqual([frame["record"] for frame in
+                              first_batch["new_frames"] + second_batch["new_frames"]], records)
+        self.assertEqual([frame["record"] for frame in local["new_frames"]], records)
+        self.assertEqual(self.feed.snapshot(str(self.path))["new_frames"], [])
+        self.assertEqual(self.feed.snapshot(str(self.path), observer=(500, stream_id))["new_frames"], [])
+        self.assertEqual(self.feed.snapshot(str(self.path), observer=(0, "old-stream"))["new_frames"], [])
+
+    def test_observer_archive_failure_does_not_consume_local_frames(self):
+        stream_id = self.feed.snapshot(str(self.path), observer=(None, None))["stream_id"]
+        record = self.record("message")
+        self.append((json.dumps(record) + "\n").encode())
+        with mock.patch.object(self.feed, "_read_entry", side_effect=OSError("archive changed")):
+            with self.assertRaises(OSError):
+                self.feed.snapshot(str(self.path), observer=(0, stream_id))
+        local = self.feed.snapshot(str(self.path))
+        self.assertEqual([frame["record"] for frame in local["new_frames"]], [record])
 
     def test_waypoint_matching_schema_reload_and_no_mutation(self):
         record = self.record("SS502 SPLIZ ss502 XSPLIZ SPLIZ9 1SS502 SS502X YSSY YPAD")

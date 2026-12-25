@@ -111,6 +111,17 @@ class MapDataSourceTests(unittest.TestCase):
         self.assertEqual(keys["COMMON"][0], keys["COMMON"][1])
         self.assertEqual([point["name"] for point in DARTS.get_audit_points()], ["AUDIT"])
 
+    def test_visitor_snapshot_omits_ifr_without_changing_local_map(self):
+        DARTS.MAP_GEOJSON["ifr_waypoints"] = _collection([_feature("IFR", "WAYPOINT", 1, 2)])
+        DARTS.MAP_GEOJSON["vfr_waypoints"] = _collection([_feature("VFR", "WAYPOINT", 3, 4)])
+        local = DARTS.get_map_data_snapshot()
+        visitor = DARTS.get_map_data_snapshot(include_ifr=False)
+        self.assertEqual(visitor["revision"], local["revision"])
+        self.assertNotIn("ifr_waypoints", visitor["sources"])
+        self.assertEqual(local["sources"]["ifr_waypoints"]["features"][0]["properties"]["name"], "IFR")
+        visitor["sources"]["vfr_waypoints"]["features"].clear()
+        self.assertEqual(len(DARTS.MAP_GEOJSON["vfr_waypoints"]["features"]), 1)
+
     def test_invalid_source_does_not_replace_current_snapshot(self):
         self._write_sources([_feature("REPLACED", "LANDMARK", 3, 4)])
         DARTS.load_map_data()
