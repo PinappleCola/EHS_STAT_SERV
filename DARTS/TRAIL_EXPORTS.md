@@ -45,9 +45,10 @@ elapsed whole minutes, padded to four digits and capped at 9999. Empty manual
 exports use the requested start and duration `0000`.
 
 Automatic files have an `AUTO_` prefix and go in `DARTS/AUTO_3DSPAT_SAVES/`.
-Both directories are created automatically and ignored by Git. The trail database
-(`DARTS/data/trails.db` by default) contains `export_log` and a persistent serial
-counter shared by manual/automatic exports. Serials start at `0000`, increment
+Both directories are created automatically and ignored by Git. The permanent
+`DARTS/data/daily/state.db` contains `export_log` and a persistent serial
+counter shared by manual/automatic exports. It is separate from the daily DB
+counter. Serials start at `0000`, increment
 transactionally, and wrap after `FFFF` with a warning. Every attempt is logged
 (`ok`, `empty`, or `error`); empty automatic windows write no file and consume no
 serial. Failed attempts may consume a serial. Skipped automatic attempts use audit
@@ -68,8 +69,10 @@ Override enable/time with `EHS_3DGEO_AUTO_EXPORT_ENABLE` and
 `2400` and `0000` both mean midnight, invalid times warn and use midnight.
 Configuration changes take effect after restart.
 
-The first scheduled run is strictly **after startup**; exports missed while
-offline are **not back-filled**. Windows span the previous to current Sydney
+On a fresh installation the first scheduled run is strictly **after startup**.
+On restart a saved pending window is resumed, combining available retained
+observations up to the latest completed boundary if needed; no data is invented
+for periods when the server was off. Windows span the previous to current Sydney
 scheduled instant, so midnight windows can be 23 or 25 hours across DST.
 Scheduling follows local wall-clock dates, not fixed 86400-second increments.
 Non-existent times run at the first valid instant after the requested time;
@@ -79,5 +82,7 @@ Automatic queries bypass the manual 1440-minute limit. Default retention is
 26 hours, and pruning enforces at least 26 hours while auto export is enabled
 to protect the 25-hour day. `tzdata` supplies timezone data on Windows;
 Python 3.8 uses `backports.zoneinfo`.
-Pruning also protects the pending automatic window until its export attempt
-finishes, including after delayed wakes.
+Pruning also protects the pending automatic window until its export succeeds,
+including after delayed wakes and restarts. Failed exports retry every 30 seconds
+without advancing the saved boundary. The recorder retains failed batches rather
+than truncating them, and normal shutdown flushes its pending trail rows.

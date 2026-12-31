@@ -18,7 +18,7 @@
         "db_path": "data/trails.db",
         "retention_hours": 26,
         "sample_interval_seconds": 1,
-        "flush_interval_seconds": 5,
+        "flush_interval_seconds": 1,
         "prune_interval_seconds": 3600,
         "batch_size": 500
     },

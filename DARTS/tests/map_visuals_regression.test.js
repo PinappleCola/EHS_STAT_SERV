@@ -165,6 +165,12 @@ async function testModeChanges() {
     assert.strictEqual(element('map-brightness').value, '150');
     assert.strictEqual(element('map-mono-color').value, '#ff8800');
     assert.strictEqual(element('btn-mono-map').attributes['aria-pressed'], 'true');
+    const startup = liveMap.match(/        if \(leafMap\) toggleMap\(\);/);
+    assert.ok(startup);
+    vm.runInContext(startup[0], context);
+    assert.strictEqual(vm.runInContext('networkMode', context), 'ONLINE');
+    assert.strictEqual(element('btn-network').attributes['aria-pressed'], 'true');
+    assert.strictEqual(element('map-container').style.display, 'block');
     console.log('map_visuals_regression: OK');
 }
 testModeChanges().catch(error => { console.error(error); process.exitCode = 1; });

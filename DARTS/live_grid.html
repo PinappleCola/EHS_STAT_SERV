@@ -262,6 +262,7 @@
         { key:'airline',          label:'AIRLINE',        category:'IDENTIFICATION', source:'DB Lookup',       sortable:true,  defaultVisible:true  },
         { key:'squawk',           label:'SQUAWK',         category:'IDENTIFICATION', source:'DF11 / DF21',     sortable:true,  defaultVisible:true  },
         { key:'air_ground',       label:'AIR/GROUND',     category:'IDENTIFICATION', source:'DF17 TC / Mode S',sortable:true,  defaultVisible:false },
+        { key:'emitter_category', label:'Emitter Category', category:'IDENTIFICATION', source:'DF17 TC:1-4',   sortable:true,  defaultVisible:false },
         // --- Altitude ---
         { key:'alt',              label:'ALTITUDE',       category:'ALTITUDE',       source:'DF17 / DF20',     sortable:true,  defaultVisible:true,  unit:'ft'    },
         { key:'target_alt',       label:'TARGET ALT',     category:'ALTITUDE',       source:'BDS 4,0',         sortable:false, defaultVisible:true  },
@@ -383,7 +384,7 @@
     // width is stored. Sized to fit the widest expected value + header.
     // ============================================================
     const FIELD_DEFAULT_WIDTHS = {
-        icao: 72,   callsign: 88,    airline: 148,  squawk: 66, air_ground: 96,
+        icao: 72,   callsign: 88,    airline: 148,  squawk: 66, air_ground: 96, emitter_category: 130,
         alt: 96,    target_alt: 114, vert_rate: 104,
         sys_mode: 158, baro: 92,     speed: 74,     tas: 66,
         ias_mach: 134, ias: 64,      mach: 68,      heading: 104,
@@ -563,6 +564,8 @@
                 return { html: (plane.squawk && plane.squawk !== '----') ? plane.squawk : EM, cls: 'squawk-cell' };
             case 'air_ground':
                 return { html: (plane.air_ground && plane.air_ground !== '----') ? plane.air_ground : EM };
+            case 'emitter_category':
+                return { html: (plane.emitter_category && plane.emitter_category !== '----') ? plane.emitter_category : EM };
             case 'alt': {
                 let html = EM;
                 if (plane.alt === 'GROUND') html = `<span style="color:#fb923c;font-weight:bold;">GROUND</span>`;

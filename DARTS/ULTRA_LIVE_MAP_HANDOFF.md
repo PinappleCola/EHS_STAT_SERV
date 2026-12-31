@@ -13,6 +13,35 @@ The work was delivered in three merged pull requests:
 
 ## Scope and guardrails
 
+### Aircraft display controls
+
+The left column contains AIRCRAFT, DYNAMIC AIRCRAFT, ICON COLOUR,
+PHOSPHOR GLOW and SMALL/NORM/LARGE ICON controls. MAP COLOUR uses the same
+colour-picker style as ICON COLOUR. ADS-B on the right controls trail lines
+only; FEELER controls the forward stick independently, subject to AIRCRAFT.
+Turning AIRCRAFT off hides icons and feelers but retains data tags when
+ADS-B is on. Turning both off hides aircraft tags as well. Neither toggle
+stops reception, trail collection or database logging.
+
+Feelers are 32 screen pixels from the aircraft centre, independent of speed,
+zoom and icon size. They use the same colour and bearing as the aircraft.
+ICON COLOUR sets the ordinary aircraft/feeler colour; emergency squawks,
+TCAS alerts and ground-state colours still take precedence.
+
+Aircraft orientation prefers valid ground track, including zero degrees,
+then display heading. Autopilot selected heading is never used as a travel
+bearing. The old one-minute speed vector and truthiness checks could produce
+long feelers and incorrect northbound orientation. The server's arbitrated
+display heading may still differ from actual ground track; raw track,
+magnetic heading and selected heading must remain distinct in database
+schemas. This change does not alter receiver data or database values.
+
+On page launch: ADS-B, AIRCRAFT, FEELER, LANDMARKS, AERODROME and MAP are on;
+MAP MONO, VDL-M2, ACARS, IFR, VFR, AUDIT and VDL-M2 CONSOLE are off.
+The basemap starts enabled when Leaflet is available. Appearance settings
+(dynamic icons, glow, size and icon colour) are stored in browser localStorage;
+aircraft and feeler visibility reset to on each launch.
+
 - The map, aircraft rendering, trails, basemap providers, and existing map
   tools were intended to retain their behavior. The major UI changes are to
   the overlay around the map.
