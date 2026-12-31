@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from DARTS.daily_storage import ConsoleRecorder, DailyStore, SYDNEY, daily_window, observation
+from DARTS.daily_storage import ConsoleRecorder, DailyStore, SYDNEY, daily_window, observation, prepare_iso_directory
 
 
 def timestamp(value):
@@ -72,6 +72,49 @@ class DailyStorageTests(unittest.TestCase):
         self.assertIsNone(observation(self.plane(lat=100, lon=float("nan")))["lat"])
         self.assertIsNone(observation(self.plane(lat=100, lon=float("nan")))["lon"])
 
+    def test_daily_timestamps_are_utc_iso_text_with_millisecond_precision(self):
+        self.store.sample([self.plane()], self.now + 123)
+        self.store.submit("log", self.now + 456, {
+            "level": "INFO", "category": "console", "icao": None, "message": "test",
+        })
+        self.store.flush()
+        with closing(sqlite3.connect(self.path("telemetry"))) as conn:
+            row = conn.execute("SELECT ts_utc, typeof(ts_utc) FROM observations").fetchone()
+            self.assertRegex(row[0], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.123Z$")
+            self.assertEqual(row[1], "text")
+            first, last = conn.execute("SELECT first_seen_utc,last_seen_utc FROM aircraft").fetchone()
+            self.assertEqual((first, last), (row[0], row[0]))
+            self.assertEqual(conn.execute("SELECT first_ts_utc FROM file_info").fetchone()[0], row[0])
+        with closing(sqlite3.connect(self.path("logs"))) as conn:
+            self.assertRegex(conn.execute("SELECT ts_utc FROM entries").fetchone()[0], r"\.456Z$")
+
+    def test_fresh_iso_storage_preserves_previous_files_and_settings(self):
+        self.store.set_setting("auto_export_from_ms", 1234)
+        with self.store.connection:
+            self.store.connection.execute("CREATE TABLE export_serial(id INTEGER PRIMARY KEY, next_serial INTEGER)")
+            self.store.connection.execute("INSERT INTO export_serial VALUES(1,42)")
+        old_files = self.store.status()["files"]
+        target = Path(self.temp.name) / "new"
+        prepare_iso_directory(self.temp.name, target)
+        new = DailyStore(target, clock=lambda: self.now)
+        try:
+            self.assertEqual(new.get_setting("auto_export_from_ms"), 1234)
+            self.assertEqual(new.connection.execute("SELECT next_serial FROM export_serial WHERE id=1").fetchone()[0], 42)
+            self.assertEqual(self.store.status()["files"], old_files)
+            self.assertEqual(new.get_setting("next_daily_serial"), 2)
+            self.assertTrue(all((Path(self.temp.name) / name).exists() for name in old_files))
+        finally:
+            new.close()
+
+    def test_fresh_iso_storage_refuses_unflushed_previous_inbox(self):
+        with self.store.connection:
+            self.store.connection.execute("INSERT INTO inbox VALUES('pending','log',?,?)", (self.now, "{}"))
+        with self.assertRaisesRegex(RuntimeError, "inbox is not empty"):
+            prepare_iso_directory(self.temp.name, Path(self.temp.name) / "new")
+        self.assertFalse((Path(self.temp.name) / "new" / "state.db").exists())
+        with self.store.connection:
+            self.store.connection.execute("DELETE FROM inbox")
+
     def test_rollover_routes_by_timestamp_and_sticky_alert_renames_all_files(self):
         old_day = daily_window(self.now)[0]
         self.store.sample([self.plane()], self.now)
@@ -113,6 +156,83 @@ class DailyStorageTests(unittest.TestCase):
         self.assertEqual(len(self.rows("telemetry", "sightings")), 1)
         self.assertEqual(self.store.status()["pending"], 0)
         self.assertEqual(self.store.status()["sightings"], 1)
+
+    def test_field_change_replay_and_late_rollover_preserve_event_once(self):
+        old_day = daily_window(self.now)[0]
+        old_time = self.now
+        self.store.submit("field_change", old_time + 123, {"icao": "ABC123", "field": "track", "value": 42.5})
+        original = self.store._write_field_changes
+        def fail_after_daily_commit(events):
+            original(events)
+            raise sqlite3.OperationalError("simulated interrupted commit")
+        with patch.object(self.store, "_write_field_changes", side_effect=fail_after_daily_commit):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.store.flush()
+        self.store.connection.close()
+        self.store.closed = True
+        self.store = DailyStore(self.temp.name, clock=lambda: self.now)
+        self.now = daily_window(old_time)[1]
+        self.store.submit("field_change", self.now, {"icao": "ABC123", "field": "track", "value": 43})
+        self.store.flush()
+        self.store.submit("field_change", old_time + 456, {"icao": "ABC123", "field": "track", "value": 44})
+        self.store.flush()
+        with closing(sqlite3.connect(self.path("telemetry", old_day))) as conn:
+            rows = conn.execute("SELECT ts_utc,field,value_json FROM field_changes ORDER BY sequence").fetchall()
+            self.assertEqual([(field, value) for _, field, value in rows], [("track", "42.5"), ("track", "44")])
+            self.assertTrue(rows[0][0].endswith(".123Z"))
+        with closing(sqlite3.connect(self.path("telemetry"))) as conn:
+            self.assertEqual(conn.execute("SELECT field,value_json FROM field_changes").fetchall(), [("track", "43")])
+
+    def test_field_change_batch_recovers_after_failure_in_second_day(self):
+        first_day = daily_window(self.now)[0]
+        boundary = daily_window(self.now)[1]
+        second_day = self.store._ensure_day(boundary)
+        with closing(sqlite3.connect(self.path("telemetry", second_day))) as conn:
+            conn.execute("CREATE TRIGGER fail_changes BEFORE INSERT ON field_changes BEGIN SELECT RAISE(FAIL,'disk full'); END")
+            conn.commit()
+        for ts, value in ((self.now, 1), (boundary, 2), (self.now + 1, 3)):
+            self.store.submit("field_change", ts, {"icao": "ABC123", "field": "track", "value": value})
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "disk full"):
+            self.store.flush()
+        self.assertEqual(self.store.status()["pending"], 3)
+        self.assertEqual(len(self.rows("telemetry", "field_changes", first_day)), 2)
+        with closing(sqlite3.connect(self.path("telemetry", second_day))) as conn:
+            conn.execute("DROP TRIGGER fail_changes")
+            conn.commit()
+        self.store.connection.close()
+        self.store.closed = True
+        self.store = DailyStore(self.temp.name, clock=lambda: self.now)
+        with closing(sqlite3.connect(self.path("telemetry", first_day))) as conn:
+            self.assertEqual(conn.execute("SELECT value_json FROM field_changes ORDER BY sequence").fetchall(),
+                             [("1",), ("3",)])
+        self.assertEqual(len(self.rows("telemetry", "field_changes", second_day)), 1)
+        self.assertEqual(self.store.status()["pending"], 0)
+
+    def test_field_change_batches_keep_order_across_batch_limit_and_other_events(self):
+        for value in range(260):
+            self.store.submit("field_change", self.now, {"icao": "ABC123", "field": "track", "value": value})
+        self.store.submit("tcas", self.now, {"icao": "ABC123", "tcas_ra": "CLEAN"})
+        self.store.submit("field_change", self.now, {"icao": "ABC123", "field": "track", "value": 260})
+        self.store.flush()
+        with closing(sqlite3.connect(self.path("telemetry"))) as conn:
+            values = [int(row[0]) for row in conn.execute("SELECT value_json FROM field_changes ORDER BY sequence")]
+            self.assertEqual(values, list(range(261)))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM tcas_events").fetchone()[0], 1)
+
+    def test_existing_daily_file_gains_journal_without_rewriting_snapshots(self):
+        self.store.sample([self.plane()], self.now)
+        self.store.flush()
+        path = self.path("telemetry")
+        self.store.close()
+        with closing(sqlite3.connect(path)) as conn:
+            conn.execute("DROP TABLE field_changes")
+            conn.commit()
+        self.store = DailyStore(self.temp.name, clock=lambda: self.now)
+        self.assertEqual(len(self.rows("telemetry", "observations")), 1)
+        self.assertEqual(self.rows("telemetry", "field_changes"), [])
+        self.store.submit("field_change", self.now, {"icao": "ABC123", "field": "track", "value": 10})
+        self.store.flush()
+        self.assertEqual(len(self.rows("telemetry", "field_changes")), 1)
 
     def test_failed_inbox_commit_retains_staging(self):
         self.store.submit("tcas", self.now, {"icao": "ABC123", "tcas_ra": "UNKNOWN"})
@@ -233,6 +353,21 @@ class DailyStorageTests(unittest.TestCase):
         self.now = timestamp("2027-01-01T03:00:00")
         self.store.flush()
         self.assertEqual(self.path("telemetry", day).name, "AUTO_TELEMETRY_AEDT_01JAN27_0002_CLEAN_0000.db")
+
+    def test_rollover_time_can_change_without_splitting_an_existing_window(self):
+        original_day, original_end = daily_window(self.now)
+        self.store.close()
+        self.store = DailyStore(self.temp.name, clock=lambda: self.now, daily_time="0400")
+        self.assertEqual(self.store.status()["window_from_ms"], original_day)
+        self.now = original_end
+        self.store.flush()
+        new_day = self.store.status()["window_from_ms"]
+        self.assertEqual(new_day, original_end)
+        self.assertEqual(self.store.connection.execute(
+            "SELECT end_ms FROM days WHERE start_ms=?", (new_day,)).fetchone()[0],
+            timestamp("2027-01-01T04:00:00"))
+        with self.assertRaises(ValueError):
+            DailyStore(Path(self.temp.name) / "bad", daily_time="2460")
 
 
 if __name__ == "__main__":

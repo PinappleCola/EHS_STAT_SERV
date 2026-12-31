@@ -161,8 +161,9 @@ can be correlated with an active ADS-B ICAO at the ADS-B position observed on
 receipt; those dots are not positions reported in the VDL2 payload.
 
 The inspector displays one selected decoded message and extracted-data chips.
-LIVE follows newly received frames; history navigation reads any observed
-current-session frame from the source archive without replaying its typing.
+LIVE follows newly received frames; history navigation reads any frame in the
+managed current daily archive (or observed external-feed session) without
+replaying its typing.
 Nested decoded applications remain visible alongside the complete ACARS text.
 Exact IFR identifier matches from `IFR_WAYPOINTS.geojson` appear as informational
 yellow chips and payload highlights only: no map plotting or inferred route role.

@@ -9,8 +9,13 @@ import threading
 import time
 import uuid
 from collections import deque
-from datetime import datetime, time as day_time, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    from trail_export3d import next_scheduled_run, previous_scheduled_run
+except ImportError:
+    from DARTS.trail_export3d import next_scheduled_run, previous_scheduled_run
 
 try:
     from zoneinfo import ZoneInfo
@@ -21,6 +26,7 @@ except ImportError:
 SYDNEY = ZoneInfo("Australia/Sydney")
 UTC = timezone.utc
 VERSION = 1
+DAILY_VERSION = 2
 STREAMS = {"telemetry": "AUTO_TELEMETRY", "audit": "AUTO_AUDIT", "logs": "LOGS"}
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN",
           "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
@@ -46,6 +52,9 @@ TEXT_FIELDS = {
     "lnav_mode": "lnav_mode", "tcas_operational": "tcas_operational", "tcas_ra": "tcas_ra",
     "threat_icao": "threat_icao",
 }
+FIELD_CHANGE_FIELDS = frozenset(NUMERIC_FIELDS.values()) | frozenset(TEXT_FIELDS.values()) | {
+    "air_ground", "airline", "emitter_category", "supported_bds", "capability_summary",
+}
 OBSERVATION_COLUMNS = tuple(NUMERIC_FIELDS) + tuple(TEXT_FIELDS) + ("on_ground",)
 OBSERVATION_SQL = ", ".join(
     [f"{name} REAL" for name in NUMERIC_FIELDS]
@@ -70,6 +79,16 @@ def number(value):
     return result if math.isfinite(result) else None
 
 
+def field_change_value(value):
+    if value is None or (isinstance(value, str) and value.strip() in ("", "----", "?")):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, (list, tuple)):
+        return [field_change_value(item) for item in value]
+    return value
+
+
 def observation(aircraft):
     result = {name: number(aircraft.get(field)) for name, field in NUMERIC_FIELDS.items()}
     # BARO is a display value such as "1013.2 hPa"; don't parse arbitrary text as numeric data.
@@ -91,17 +110,61 @@ def observation(aircraft):
     return result
 
 
-def daily_window(ts_ms):
-    local = datetime.fromtimestamp(ts_ms / 1000, UTC).astimezone(SYDNEY)
-    date = local.date() - timedelta(days=local.hour < 3)
-    start = datetime.combine(date, day_time(3), SYDNEY)
-    end = datetime.combine(date + timedelta(days=1), day_time(3), SYDNEY)
+def daily_window(ts_ms, daily_time="0300"):
+    now = datetime.fromtimestamp(ts_ms / 1000, UTC)
+    end = next_scheduled_run(now, daily_time)
+    start = previous_scheduled_run(end, daily_time)
     return int(start.timestamp() * 1000), int(end.timestamp() * 1000)
 
 
 def stamp(ts_ms):
     local = datetime.fromtimestamp(ts_ms / 1000, UTC).astimezone(SYDNEY)
     return local.tzname(), f"{local.day:02d}{MONTHS[local.month - 1]}{local.year % 100:02d}", local.strftime("%H%M")
+
+
+def iso_timestamp(ts_ms):
+    return datetime.fromtimestamp(ts_ms / 1000, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def timestamp_ms(value):
+    return int(round(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000))
+
+
+def prepare_iso_directory(old_directory, directory):
+    """Keep old archives intact while carrying forward durable settings and history."""
+    old_state = Path(old_directory) / "state.db"
+    directory = Path(directory)
+    target = directory / "state.db"
+    if target.exists() or not old_state.exists():
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    temporary = directory / f".state-{uuid.uuid4().hex}.db"
+    try:
+        source = sqlite3.connect(old_state.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            copy = sqlite3.connect(temporary)
+            try:
+                source.backup(copy)
+                with copy:
+                    if copy.execute("SELECT COUNT(*) FROM inbox").fetchone()[0]:
+                        raise RuntimeError("The previous daily inbox is not empty; run the previous ULTRA version to flush it before upgrading")
+                    copy.execute("DELETE FROM files")
+                    copy.execute("DELETE FROM days")
+            finally:
+                copy.close()
+        finally:
+            source.close()
+        # Never replace another instance's state if it was initialized concurrently.
+        os.link(temporary, target)
+        if os.name == "posix":
+            descriptor = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 class DailyStore:
@@ -111,10 +174,13 @@ class DailyStore:
     files. Event IDs make replay safe even after a crash between the two commits.
     """
 
-    def __init__(self, directory, clock=None):
+    def __init__(self, directory, clock=None, daily_time="0300"):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
         self.clock = clock or (lambda: int(time.time() * 1000))
+        if not isinstance(daily_time, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3])[0-5][0-9]", daily_time):
+            raise ValueError("Daily database rollover must be a four-digit HHMM time")
+        self.daily_time = daily_time
         self.lock = threading.RLock()
         self.queue_lock = threading.Lock()
         self.events = deque()
@@ -165,7 +231,7 @@ class DailyStore:
         return connection
 
     def submit(self, kind, ts_ms, payload):
-        if kind not in {"observation", "capabilities", "sighting", "registry", "audit", "score", "log", "tcas"}:
+        if kind not in {"observation", "field_change", "capabilities", "sighting", "registry", "audit", "score", "log", "tcas"}:
             raise ValueError(f"Unknown storage event: {kind}")
         encoded = json.dumps(payload, allow_nan=False, sort_keys=True)
         event = (uuid.uuid4().hex, kind, int(ts_ms), encoded)
@@ -182,7 +248,7 @@ class DailyStore:
             present.add(key)
             received = number(plane.get("last_seen"))
             record_ms = min(ts_ms, int(received * 1000)) if received is not None else ts_ms
-            window = daily_window(record_ms)[0]
+            window = (daily_window(record_ms, self.daily_time)[0], self._status.get("window_from_ms"))
             signature = (window, json.dumps(row, sort_keys=True))
             if self.last_samples.get(key) != signature:
                 self.submit("observation", record_ms, row)
@@ -198,8 +264,20 @@ class DailyStore:
                 del cache[key]
 
     def _ensure_day(self, ts_ms):
-        start, end = daily_window(ts_ms)
+        start, end = daily_window(ts_ms, self.daily_time)
         with self.connection:
+            existing = self.connection.execute(
+                "SELECT start_ms,end_ms FROM days WHERE start_ms<=? AND end_ms>? ORDER BY start_ms DESC LIMIT 1",
+                (ts_ms, ts_ms)).fetchone()
+            if existing:
+                start, end = existing
+            else:
+                previous = self.connection.execute("SELECT MAX(end_ms) FROM days WHERE end_ms<=?", (ts_ms,)).fetchone()[0]
+                following = self.connection.execute("SELECT MIN(start_ms) FROM days WHERE start_ms>?", (ts_ms,)).fetchone()[0]
+                if previous is not None:
+                    start = max(start, previous)
+                if following is not None:
+                    end = min(end, following)
             if self.connection.execute("SELECT 1 FROM days WHERE start_ms=?", (start,)).fetchone() is None:
                 serial = self.get_setting("next_daily_serial", 0)
                 self.connection.execute("INSERT INTO days(start_ms,end_ms,serial) VALUES(?,?,?)", (start, end, serial))
@@ -223,44 +301,48 @@ class DailyStore:
         connection = self._connect(full_path)
         try:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, VERSION):
+            if version not in (0, DAILY_VERSION):
                 raise RuntimeError(f"Unsupported daily database version: {version}")
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS file_info (
                     id INTEGER PRIMARY KEY CHECK(id=1), schema_version INTEGER NOT NULL, stream TEXT NOT NULL,
-                    window_from_ms INTEGER NOT NULL, window_to_ms INTEGER NOT NULL, timezone TEXT NOT NULL,
+                    window_from_utc TEXT NOT NULL, window_to_utc TEXT NOT NULL, timezone TEXT NOT NULL,
                     serial_hex TEXT NOT NULL, tcas_status TEXT NOT NULL DEFAULT 'CLEAN',
-                    first_ts_utc_ms INTEGER, last_ts_utc_ms INTEGER, sealed INTEGER NOT NULL DEFAULT 0);
-                PRAGMA user_version=1;
+                    first_ts_utc TEXT, last_ts_utc TEXT, sealed INTEGER NOT NULL DEFAULT 0);
+                PRAGMA user_version=2;
             """)
             if stream == "telemetry":
                 connection.executescript(f"""
                     CREATE TABLE IF NOT EXISTS observations (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, icao TEXT NOT NULL, {OBSERVATION_SQL});
-                    CREATE INDEX IF NOT EXISTS observations_icao_ts ON observations(icao,ts_utc_ms);
-                    CREATE INDEX IF NOT EXISTS observations_ts ON observations(ts_utc_ms);
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, icao TEXT NOT NULL, {OBSERVATION_SQL});
+                    CREATE INDEX IF NOT EXISTS observations_icao_ts ON observations(icao,ts_utc);
+                    CREATE INDEX IF NOT EXISTS observations_ts ON observations(ts_utc);
+                    CREATE TABLE IF NOT EXISTS field_changes (
+                        sequence INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT UNIQUE NOT NULL,
+                        ts_utc TEXT NOT NULL, icao TEXT NOT NULL, field TEXT NOT NULL, value_json TEXT NOT NULL);
+                    CREATE INDEX IF NOT EXISTS field_changes_icao_ts ON field_changes(icao,ts_utc);
                     CREATE TABLE IF NOT EXISTS aircraft (
                         icao TEXT PRIMARY KEY, callsign TEXT, airline TEXT, emitter_category TEXT,
-                        first_seen_utc_ms INTEGER NOT NULL, last_seen_utc_ms INTEGER NOT NULL);
+                        first_seen_utc TEXT NOT NULL, last_seen_utc TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS capabilities (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, icao TEXT NOT NULL,
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, icao TEXT NOT NULL,
                         supported_bds TEXT NOT NULL, capability_summary TEXT);
                     CREATE TABLE IF NOT EXISTS sightings (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, event TEXT NOT NULL,
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, event TEXT NOT NULL,
                         icao TEXT NOT NULL, callsign TEXT, airline TEXT, lat REAL, lon REAL);
                     CREATE TABLE IF NOT EXISTS waypoint_scores (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, point_name TEXT,
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, point_name TEXT,
                         perimeter TEXT, total_points REAL, icao TEXT, callsign TEXT,
                         altitude_ft REAL, heading_deg_mag REAL, tas_kt REAL, waypoint_key TEXT);
                     CREATE TABLE IF NOT EXISTS tcas_events (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, icao TEXT NOT NULL, tcas_ra TEXT);
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, icao TEXT NOT NULL, tcas_ra TEXT);
                 """)
             elif stream == "audit":
                 connection.executescript(f"""
                     CREATE TABLE IF NOT EXISTS crossings (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL, point_name TEXT NOT NULL,
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL, point_name TEXT NOT NULL,
                         perimeter TEXT NOT NULL, icao TEXT NOT NULL, {OBSERVATION_SQL});
-                    CREATE INDEX IF NOT EXISTS crossings_icao_ts ON crossings(icao,ts_utc_ms);
+                    CREATE INDEX IF NOT EXISTS crossings_icao_ts ON crossings(icao,ts_utc);
                     CREATE TABLE IF NOT EXISTS points (
                         event_id TEXT PRIMARY KEY, point_name TEXT NOT NULL,
                         lat REAL, lon REAL, outer_radius_nm REAL, inner_radius_nm REAL,
@@ -269,13 +351,13 @@ class DailyStore:
             else:
                 connection.executescript("""
                     CREATE TABLE IF NOT EXISTS entries (
-                        event_id TEXT PRIMARY KEY, ts_utc_ms INTEGER NOT NULL,
+                        event_id TEXT PRIMARY KEY, ts_utc TEXT NOT NULL,
                         level TEXT NOT NULL, category TEXT NOT NULL, icao TEXT, message TEXT NOT NULL);
-                    CREATE INDEX IF NOT EXISTS entries_ts ON entries(ts_utc_ms);
+                    CREATE INDEX IF NOT EXISTS entries_ts ON entries(ts_utc);
                 """)
             with connection:
-                connection.execute("INSERT OR IGNORE INTO file_info(id,schema_version,stream,window_from_ms,window_to_ms,timezone,serial_hex) VALUES(1,?,?,?,?,?,?)",
-                                   (VERSION, stream, start, end, "Australia/Sydney", f"{serial:04X}"))
+                connection.execute("INSERT OR IGNORE INTO file_info(id,schema_version,stream,window_from_utc,window_to_utc,timezone,serial_hex) VALUES(1,?,?,?,?,?,?)",
+                                   (DAILY_VERSION, stream, iso_timestamp(start), iso_timestamp(end), "Australia/Sydney", f"{serial:04X}"))
         finally:
             connection.close()
 
@@ -300,6 +382,7 @@ class DailyStore:
 
     def _write(self, event):
         event_id, kind, ts_ms, encoded = event
+        ts_utc = iso_timestamp(ts_ms)
         payload = json.loads(encoded)
         if kind == "registry":
             self.connection.execute("INSERT INTO aircraft_history VALUES(?,?,?,?,?,?) ON CONFLICT(icao) DO UPDATE SET "
@@ -324,8 +407,8 @@ class DailyStore:
                                        (event_id,) + tuple(values))
 
                 if kind in ("observation", "audit"):
-                    columns = ("ts_utc_ms", "icao") + OBSERVATION_COLUMNS
-                    values = (ts_ms, payload["icao"]) + tuple(payload.get(k) for k in OBSERVATION_COLUMNS)
+                    columns = ("ts_utc", "icao") + OBSERVATION_COLUMNS
+                    values = (ts_utc, payload["icao"]) + tuple(payload.get(k) for k in OBSERVATION_COLUMNS)
                     if kind == "audit":
                         columns += ("point_name", "perimeter")
                         values += (payload["point_name"], payload["perimeter"])
@@ -336,39 +419,82 @@ class DailyStore:
                     else:
                         insert("observations", columns, values)
                         connection.execute("INSERT INTO aircraft VALUES(?,?,?,?,?,?) ON CONFLICT(icao) DO UPDATE SET "
-                                           "first_seen_utc_ms=MIN(first_seen_utc_ms,excluded.first_seen_utc_ms),"
-                                           "callsign=CASE WHEN excluded.last_seen_utc_ms>=last_seen_utc_ms THEN excluded.callsign ELSE callsign END,"
-                                           "airline=CASE WHEN excluded.last_seen_utc_ms>=last_seen_utc_ms THEN excluded.airline ELSE airline END,"
-                                           "emitter_category=CASE WHEN excluded.last_seen_utc_ms>=last_seen_utc_ms THEN excluded.emitter_category ELSE emitter_category END,"
-                                           "last_seen_utc_ms=MAX(last_seen_utc_ms,excluded.last_seen_utc_ms)",
-                                           (payload["icao"], payload.get("callsign"), payload.get("airline"), payload.get("emitter_category"), ts_ms, ts_ms))
+                                           "first_seen_utc=MIN(first_seen_utc,excluded.first_seen_utc),"
+                                           "callsign=CASE WHEN excluded.last_seen_utc>=last_seen_utc THEN excluded.callsign ELSE callsign END,"
+                                           "airline=CASE WHEN excluded.last_seen_utc>=last_seen_utc THEN excluded.airline ELSE airline END,"
+                                           "emitter_category=CASE WHEN excluded.last_seen_utc>=last_seen_utc THEN excluded.emitter_category ELSE emitter_category END,"
+                                           "last_seen_utc=MAX(last_seen_utc,excluded.last_seen_utc)",
+                                           (payload["icao"], payload.get("callsign"), payload.get("airline"), payload.get("emitter_category"), ts_utc, ts_utc))
                 elif kind == "capabilities":
-                    insert("capabilities", ("ts_utc_ms", "icao", "supported_bds", "capability_summary"),
-                           (ts_ms, payload["icao"], json.dumps(payload["supported_bds"], sort_keys=True), payload["capability_summary"]))
+                    insert("capabilities", ("ts_utc", "icao", "supported_bds", "capability_summary"),
+                           (ts_utc, payload["icao"], json.dumps(payload["supported_bds"], sort_keys=True), payload["capability_summary"]))
                 elif kind == "sighting":
-                    insert("sightings", ("ts_utc_ms", "event", "icao", "callsign", "airline", "lat", "lon"),
-                           (ts_ms,) + tuple(payload[k] for k in ("event", "icao", "callsign", "airline", "lat", "lon")))
+                    insert("sightings", ("ts_utc", "event", "icao", "callsign", "airline", "lat", "lon"),
+                           (ts_utc,) + tuple(payload[k] for k in ("event", "icao", "callsign", "airline", "lat", "lon")))
                     self.connection.execute("INSERT OR REPLACE INTO settings VALUES('sightings_count',?)",
                                             (json.dumps(self.get_setting("sightings_count", 0) + 1),))
                 elif kind == "score":
-                    insert("waypoint_scores", ("ts_utc_ms", "point_name", "perimeter", "total_points", "icao", "callsign",
+                    insert("waypoint_scores", ("ts_utc", "point_name", "perimeter", "total_points", "icao", "callsign",
                                              "altitude_ft", "heading_deg_mag", "tas_kt", "waypoint_key"),
-                           (ts_ms,) + tuple(payload[k] for k in ("point_name", "perimeter", "total_points", "icao", "callsign",
+                           (ts_utc,) + tuple(payload[k] for k in ("point_name", "perimeter", "total_points", "icao", "callsign",
                                                               "altitude_ft", "heading_deg_mag", "tas_kt", "waypoint_key")))
                 elif kind == "tcas":
-                    insert("tcas_events", ("ts_utc_ms", "icao", "tcas_ra"), (ts_ms, payload["icao"], ra))
+                    insert("tcas_events", ("ts_utc", "icao", "tcas_ra"), (ts_utc, payload["icao"], ra))
                 elif kind == "log":
-                    insert("entries", ("ts_utc_ms", "level", "category", "icao", "message"),
-                           (ts_ms,) + tuple(payload[k] for k in ("level", "category", "icao", "message")))
-                connection.execute("UPDATE file_info SET first_ts_utc_ms=MIN(COALESCE(first_ts_utc_ms,?),?),"
-                                   "last_ts_utc_ms=MAX(COALESCE(last_ts_utc_ms,?),?) WHERE id=1", (ts_ms, ts_ms, ts_ms, ts_ms))
-                first, last = connection.execute("SELECT first_ts_utc_ms,last_ts_utc_ms FROM file_info").fetchone()
-            self.connection.execute("UPDATE files SET first_ms=?,last_ms=? WHERE day_ms=? AND stream=?", (first, last, day, stream))
+                    insert("entries", ("ts_utc", "level", "category", "icao", "message"),
+                           (ts_utc,) + tuple(payload[k] for k in ("level", "category", "icao", "message")))
+                connection.execute("UPDATE file_info SET first_ts_utc=MIN(COALESCE(first_ts_utc,?),?),"
+                                   "last_ts_utc=MAX(COALESCE(last_ts_utc,?),?) WHERE id=1", (ts_utc, ts_utc, ts_utc, ts_utc))
+                first, last = connection.execute("SELECT first_ts_utc,last_ts_utc FROM file_info").fetchone()
+            self.connection.execute("UPDATE files SET first_ms=?,last_ms=? WHERE day_ms=? AND stream=?",
+                                    (timestamp_ms(first), timestamp_ms(last), day, stream))
             self.connection.execute("UPDATE days SET dirty=1 WHERE start_ms=? AND "
                                     "(end_ms<=? OR EXISTS(SELECT 1 FROM files WHERE day_ms=? AND sealed=1))",
                                     (day, self.clock(), day))
         finally:
             connection.close()
+
+    def _write_field_changes(self, events):
+        windows = []
+        groups = {}
+        for event_id, _, ts_ms, encoded in events:
+            day = next((start for start, end in windows if start <= ts_ms < end), None)
+            if day is None:
+                day = self._ensure_day(ts_ms)
+                end = self.connection.execute("SELECT end_ms FROM days WHERE start_ms=?", (day,)).fetchone()[0]
+                windows.append((day, end))
+            payload = json.loads(encoded)
+            groups.setdefault(day, []).append((
+                event_id, iso_timestamp(ts_ms), payload["icao"], payload["field"],
+                json.dumps(payload["value"], allow_nan=False),
+            ))
+        for day, rows in groups.items():
+            path = self.connection.execute(
+                "SELECT path FROM files WHERE day_ms=? AND stream='telemetry'", (day,)).fetchone()[0]
+            full_path = self.directory / path
+            if not full_path.exists():
+                raise FileNotFoundError(f"Daily database is missing: {path}")
+            connection = self._connect(full_path)
+            try:
+                with connection:
+                    connection.executemany(
+                        "INSERT OR IGNORE INTO field_changes(event_id,ts_utc,icao,field,value_json) VALUES(?,?,?,?,?)",
+                        rows)
+                    earliest = min(row[1] for row in rows)
+                    latest = max(row[1] for row in rows)
+                    connection.execute(
+                        "UPDATE file_info SET first_ts_utc=MIN(COALESCE(first_ts_utc,?),?),"
+                        "last_ts_utc=MAX(COALESCE(last_ts_utc,?),?) WHERE id=1",
+                        (earliest, earliest, latest, latest))
+                    first, last = connection.execute("SELECT first_ts_utc,last_ts_utc FROM file_info").fetchone()
+            finally:
+                connection.close()
+            with self.connection:
+                self.connection.execute("UPDATE files SET first_ms=?,last_ms=? WHERE day_ms=? AND stream='telemetry'",
+                                        (timestamp_ms(first), timestamp_ms(last), day))
+                self.connection.execute("UPDATE days SET dirty=1 WHERE start_ms=? AND "
+                                        "(end_ms<=? OR EXISTS(SELECT 1 FROM files WHERE day_ms=? AND sealed=1))",
+                                        (day, self.clock(), day))
 
     def _seal(self, now_ms):
         for day, end, serial, alert in self.connection.execute(
@@ -421,15 +547,30 @@ class DailyStore:
                     self.staging.clear()
                     self.pending_count = self.connection.execute("SELECT COUNT(*) FROM inbox").fetchone()[0]
                 while True:
-                    event = self.connection.execute("SELECT event_id,kind,ts_ms,payload FROM inbox ORDER BY rowid LIMIT 1").fetchone()
+                    event = self.connection.execute(
+                        "SELECT event_id,kind,ts_ms,payload FROM inbox ORDER BY rowid LIMIT 1").fetchone()
                     if event is None:
                         break
                     # The daily file commits first; deleting the inbox event commits second.
                     # Replaying after a crash cannot duplicate the daily row.
-                    with self.connection:
-                        self._write(event)
-                        self.connection.execute("DELETE FROM inbox WHERE event_id=?", (event[0],))
-                    self.pending_count -= 1
+                    if event[1] == "field_change":
+                        events = self.connection.execute(
+                            "SELECT event_id,kind,ts_ms,payload FROM inbox ORDER BY rowid LIMIT 256").fetchall()
+                        batch = []
+                        for event in events:
+                            if event[1] != "field_change":
+                                break
+                            batch.append(event)
+                        self._write_field_changes(batch)
+                        with self.connection:
+                            self.connection.executemany("DELETE FROM inbox WHERE event_id=?",
+                                                        ((event[0],) for event in batch))
+                        self.pending_count -= len(batch)
+                    else:
+                        with self.connection:
+                            self._write(event)
+                            self.connection.execute("DELETE FROM inbox WHERE event_id=?", (event[0],))
+                        self.pending_count -= 1
                 now_ms = self.clock()
                 day = self._ensure_day(now_ms)
                 self._seal(now_ms)

@@ -3,14 +3,21 @@ import math
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
+import sys
 import threading
 import uuid
+
+try:
+    from vdl2_archive import Vdl2DailyArchive
+except ImportError:
+    from DARTS.vdl2_archive import Vdl2DailyArchive
 
 
 DEFAULT_DECODER_CONFIG = {
     "executable": "",
-    "archive_dir": "data/vdl2",
+    "archive_dir": "auto_archive/VDL2",
     "device": "0",
     "gain": 50,
     "bias": True,
@@ -70,7 +77,17 @@ class Vdl2Decoder:
         self.process = None
         self.session = None
         self.stopped = False
-        self.feed_path = None
+        self._feed_path = None
+        self.archive = None
+        self.archive_thread = None
+        self.archive_stop = None
+        self.archive_status = None
+
+    @property
+    def feed_path(self):
+        if self.archive is not None:
+            return self.archive.status()["json_path"] or self._feed_path
+        return self._feed_path
 
     def status(self):
         with self.lock:
@@ -90,24 +107,32 @@ class Vdl2Decoder:
             if exit_code is not None and not self.stopped:
                 error = f"dumpvdl2 exited with code {exit_code}. Check decoder diagnostics." + (
                     f" {error}" if error else "")
+            archive = self.archive.status() if self.archive else self.archive_status
             return {
-                **self.session, "pid": self.process.pid, "exit_code": exit_code,
+                **self.session, "json_path": self.feed_path,
+                "text_path": archive.get("text_path") if archive else self.session["text_path"],
+                "pid": self.process.pid, "exit_code": exit_code,
                 "running": exit_code is None,
                 "state": "running" if exit_code is None else ("stopped" if self.stopped else "exited"),
                 "error": error, "diagnostics": diagnostics,
+                "archive": archive,
             }
 
     def select_external_feed(self):
         with self.lock:
             if self.process is not None and self.process.poll() is None:
                 raise RuntimeError("Stop HYPER's dumpvdl2 before selecting an external JSON feed")
-            self.feed_path = None
+            if self.archive is not None:
+                self.stop()
+            self._feed_path = None
 
-    def start(self, raw_config, prepare_feed):
+    def start(self, raw_config, prepare_feed, daily_time="0030"):
         config = validate_decoder_config(raw_config)
         with self.lock:
             if self.process is not None and self.process.poll() is None:
                 raise RuntimeError("HYPER's dumpvdl2 is already running; stop it before starting again")
+            if self.process is not None:
+                self.stop()
             executable = Path(config["executable"])
             if not executable.is_file():
                 raise ValueError(f"dumpvdl2 executable not found: {executable}")
@@ -115,13 +140,23 @@ class Vdl2Decoder:
             if not archive.is_absolute():
                 archive = self.base_dir / archive
             stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-            directory = archive.resolve() / f"{stamp}_{uuid.uuid4().hex[:8]}"
+            directory = archive.resolve() / "dumpvdl2_text_logs" / f"{stamp}_{uuid.uuid4().hex[:8]}"
             directory.mkdir(parents=True)
             json_path = directory / "vdl2.json"
             text_path = directory / "vdl2.txt"
             diagnostics_path = directory / "decoder.log"
             # Create an empty feed before launching so the reader can start at offset zero.
             json_path.touch(exist_ok=False)
+            text_path.touch(exist_ok=False)
+            daily_archive = Vdl2DailyArchive(archive.resolve(), daily_time)
+            try:
+                daily_archive.register_session(directory)
+                daily_archive.register(json_path, "json")
+                daily_archive.register(text_path, "text")
+                daily_archive.flush()
+            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError, RuntimeError):
+                daily_archive.connection.close()
+                raise
             command = [
                 str(executable), "--rtlsdr", config["device"],
                 "--bias", str(int(config["bias"])), "--gain", str(config["gain"]),
@@ -132,36 +167,72 @@ class Vdl2Decoder:
                 *(str(round(value * 1_000_000)) for value in config["frequencies_mhz"]),
             ]
             self.session = {
-                "json_path": str(json_path), "text_path": str(text_path),
+                "spool_json_path": str(json_path), "spool_text_path": str(text_path),
+                "json_path": daily_archive.status()["json_path"], "text_path": daily_archive.status()["text_path"],
                 "diagnostics_path": str(diagnostics_path), "command": command,
             }
             self.stopped = False
             self.process = None
-            prepare_feed(str(json_path))
             try:
+                prepare_feed(self.session["json_path"])
                 with open(json_path, "ab") as json_output, open(diagnostics_path, "xb") as diagnostics:
                     self.process = subprocess.Popen(
                         command, cwd=directory, stdin=subprocess.DEVNULL,
                         stdout=json_output, stderr=diagnostics, shell=False,
                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     )
-            except OSError as exc:
-                raise OSError(f"Could not launch dumpvdl2; session files are in {directory}: {exc}") from exc
-            self.feed_path = str(json_path)
+            except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+                daily_archive.close()
+                if isinstance(exc, OSError):
+                    raise OSError(f"Could not launch dumpvdl2; session files are in {directory}: {exc}") from exc
+                raise
+            self._feed_path = self.session["json_path"]
+            self.archive = daily_archive
+            self.archive_stop = threading.Event()
+            self.archive_thread = threading.Thread(target=self._archive_loop, args=(daily_archive, self.archive_stop), daemon=True)
+            self.archive_thread.start()
             return self.status()
+
+    @staticmethod
+    def _archive_loop(archive, stop):
+        last_error = None
+        while not stop.wait(1):
+            try:
+                archive.flush()
+            except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, OverflowError, RuntimeError) as exc:
+                message = str(exc)
+                if message != last_error:
+                    print(f"ERROR: VDL2 archive failed; spool retained for retry: {message}", file=sys.__stderr__ or sys.stderr)
+                last_error = message
+            else:
+                if last_error is not None:
+                    print("VDL2 archive recovered; spool replay resumed.", file=sys.__stderr__ or sys.stderr)
+                last_error = None
 
     def stop(self):
         with self.lock:
-            if self.process is None or self.process.poll() is not None:
+            if self.process is None:
                 return self.status()
-            try:
-                self.process.terminate()
-            except ProcessLookupError:
-                pass  # The decoder can exit between poll() and terminate().
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait(timeout=5)
+            if self.process.poll() is None:
+                try:
+                    self.process.terminate()
+                except ProcessLookupError:
+                    pass  # The decoder can exit between poll() and terminate().
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=5)
+            if self.archive is not None:
+                self.archive_stop.set()
+                self.archive_thread.join()
+                self.archive.flush()
+                self.archive_status = self.archive.status()
+                if self.archive_status["pending_bytes"]:
+                    print(f"WARNING: VDL2 spool retains {self.archive_status['pending_bytes']} bytes of incomplete lines.",
+                          file=sys.__stderr__ or sys.stderr)
+                self._feed_path = self.archive_status["json_path"]
+                self.archive.close()
+                self.archive = None
             self.stopped = True
             return self.status()

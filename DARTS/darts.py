@@ -30,9 +30,9 @@ import ipaddress
 import subprocess
 from urllib.parse import urlparse, parse_qs
 try:
-    from daily_storage import DailyStore, ConsoleRecorder, observation, number as storage_number, text as storage_text
+    from daily_storage import DailyStore, ConsoleRecorder, FIELD_CHANGE_FIELDS, field_change_value, observation, prepare_iso_directory, number as storage_number, text as storage_text
 except ImportError:
-    from DARTS.daily_storage import DailyStore, ConsoleRecorder, observation, number as storage_number, text as storage_text
+    from DARTS.daily_storage import DailyStore, ConsoleRecorder, FIELD_CHANGE_FIELDS, field_change_value, observation, prepare_iso_directory, number as storage_number, text as storage_text
 try:
     from vdl2_feed import Vdl2JsonFeed
 except ImportError:
@@ -164,6 +164,8 @@ def load_runtime_config():
         "3DGEO_AUTO_EXPORT_ENABLE": 1,
         "3DGEO_AUTO_EXPORT_DAILY_TIME": "2400",
         "3DGEO_AUTO_EXPORT_TIMEZONE": "Australia/Sydney",
+        "DATABASE_DAILY_ROLLOVER": "0300",
+        "VDL2_DAILY_ROLLOVER": "0030",
         "brightness_map": 0.4,
         "brightness_elements": 0.4,
         "brightness_trails": 0.4,
@@ -194,6 +196,17 @@ def load_runtime_config():
     if config["3DGEO_AUTO_EXPORT_TIMEZONE"] != "Australia/Sydney":
         print("WARNING: 3D exports use Australia/Sydney; ignoring unsupported timezone")
     config["3DGEO_AUTO_EXPORT_TIMEZONE"] = "Australia/Sydney"
+    decoder_config = config.get("vdl2_decoder")
+    if isinstance(decoder_config, dict) and isinstance(decoder_config.get("archive_dir"), str):
+        archive_dir = decoder_config["archive_dir"]
+        legacy_path = os.path.normcase(os.path.abspath(os.path.join(BASE_DIR, "data", "vdl2")))
+        resolved = os.path.normcase(os.path.abspath(archive_dir)) if os.path.isabs(archive_dir) else ""
+        if archive_dir.replace("\\", "/").rstrip("/") == "data/vdl2" or resolved == legacy_path:
+            config["vdl2_decoder"] = {**decoder_config, "archive_dir": DEFAULT_DECODER_CONFIG["archive_dir"]}
+    for key in ("DATABASE_DAILY_ROLLOVER", "VDL2_DAILY_ROLLOVER"):
+        value = config[key]
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3])[0-5][0-9]", value):
+            raise ValueError(f"{key} must be a four-digit HHMM time")
 
     # Backward-compat: if receiver_a not explicitly set, inherit legacy port/baud/receiver_id
     if not config["receiver_a"].get("port"):
@@ -1691,7 +1704,10 @@ def save_vdl2_runtime_config(updates):
 
 def get_vdl2_feed_snapshot():
     with VDL2_DECODER.lock:
-        return VDL2_FEED.snapshot(get_vdl2_feed_path())
+        managed = bool(VDL2_DECODER.feed_path)
+        snapshot = VDL2_FEED.snapshot(get_vdl2_feed_path(), read_existing=managed)
+        snapshot["history_scope"] = "daily" if managed else "feed"
+        return snapshot
 
 # ==========================================
 # --- DARTS HTTP API SERVER (field registry + grid config) ---
@@ -1979,7 +1995,10 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                 observer = (int(cursors[0]), stream_ids[0])
             try:
                 with VDL2_DECODER.lock:
-                    self._send_json(VDL2_FEED.snapshot(get_vdl2_feed_path(), observer=observer))
+                    managed = bool(VDL2_DECODER.feed_path)
+                    result = VDL2_FEED.snapshot(get_vdl2_feed_path(), observer=observer, read_existing=managed)
+                    result["history_scope"] = "daily" if managed else "feed"
+                    self._send_json(result)
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 print(f"ERROR: VDL2 observer read failed: {exc}")
                 self._send_json({"error": "VDL2 observer read failed; see server log"}, status=503)
@@ -2002,7 +2021,8 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                 if values[0].startswith("-"):
                     index = -index
             with VDL2_DECODER.lock:
-                result = VDL2_FEED.history(get_vdl2_feed_path(), index, stream_ids[0] if stream_ids else None)
+                result = VDL2_FEED.history(get_vdl2_feed_path(), index, stream_ids[0] if stream_ids else None,
+                                           read_existing=bool(VDL2_DECODER.feed_path))
             status = 409 if result.get("error") == "stream_id mismatch" else (503 if "error" in result else 200)
             self._send_json(result, status=status)
         elif path == "/api/rx-status":
@@ -2165,14 +2185,15 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
                             raise RuntimeError("Stop HYPER's dumpvdl2 before changing its settings")
                         config = validate_decoder_config(data.get("config"))
                         save_vdl2_runtime_config({"vdl2_decoder": config})
-                        state = (VDL2_DECODER.start(config, VDL2_FEED.snapshot)
+                        state = (VDL2_DECODER.start(config, lambda path: VDL2_FEED.snapshot(path, read_existing=True),
+                                                    RUNTIME_CONFIG.get("VDL2_DAILY_ROLLOVER", "0030"))
                                  if data["action"] == "start" else VDL2_DECODER.status())
                     self._send_json({"ok": True, "status": state})
             except (ValueError, UnicodeDecodeError) as exc:
                 self._send_json({"error": str(exc)}, status=400)
             except RuntimeError as exc:
                 self._send_json({"error": str(exc)}, status=409)
-            except (OSError, subprocess.TimeoutExpired) as exc:
+            except (OSError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
                 self._send_json({"error": f"Decoder operation failed: {exc}"}, status=500)
         elif path == "/api/vdl2-config":
             try:
@@ -2340,7 +2361,13 @@ def decode_emitter_category(tc, ca):
     return EMITTER_CATEGORY_TAGS.get((tc, ca), "----")
 
 def get_iso_time():
-    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds').replace("+00:00", "Z")
+
+
+class UTCLogFormatter(logging.Formatter):
+    def formatTime(self, record, datefmt=None):
+        return datetime.datetime.fromtimestamp(record.created, datetime.timezone.utc).isoformat(
+            timespec="milliseconds").replace("+00:00", "Z")
 
 def get_ui_time():
     return datetime.datetime.now().strftime('%H:%M:%S')
@@ -3180,7 +3207,7 @@ def submit_storage_event(kind, ts_ms, payload):
 
 
 def queue_sighting(ts, event, icao, callsign, airline, lat, lon):
-    timestamp = datetime.datetime.fromisoformat(ts)
+    timestamp = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
     if timestamp.tzinfo is None:
         raise ValueError("Sighting timestamps must include a UTC offset")
     return submit_storage_event("sighting", int(timestamp.timestamp() * 1000), {
@@ -3197,7 +3224,7 @@ def queue_registry(icao, callsign, airline, lat, lon, total_spots):
 
 def queue_waypoint_scoring_event(event_row):
     ts, name, perimeter, points, icao, callsign, altitude, heading, tas, key = event_row
-    queued = submit_storage_event("score", int(datetime.datetime.fromisoformat(ts).timestamp() * 1000), {
+    queued = submit_storage_event("score", int(datetime.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() * 1000), {
         "point_name": name, "perimeter": perimeter, "total_points": points, "icao": icao,
         "callsign": callsign, "altitude_ft": storage_number(altitude), "heading_deg_mag": storage_number(heading),
         "tas_kt": storage_number(tas), "waypoint_key": key,
@@ -4385,7 +4412,7 @@ def run_reaper_loop():
                         ui_time = get_ui_time()
                         iso_time = get_iso_time() 
                         
-                        true_exit_iso = datetime.datetime.fromtimestamp(data["last_seen"], datetime.timezone.utc).isoformat(timespec='milliseconds')
+                        true_exit_iso = datetime.datetime.fromtimestamp(data["last_seen"], datetime.timezone.utc).isoformat(timespec='milliseconds').replace("+00:00", "Z")
                         
                         event_pad = "[FAREWELL]".ljust(13)
                         count_pad = "      " 
@@ -4534,6 +4561,7 @@ def update_aircraft(icao, key, value):
             }
 
         previous_value = aircraft_state[icao].get(key)
+        first_tcas = key == "tcas_ra" and not aircraft_state[icao].get("_tcas_ra_update_time")
         
         if key == "lat":
             old_lat = previous_value
@@ -4548,7 +4576,11 @@ def update_aircraft(icao, key, value):
                 aircraft_state[icao]["latest_sys_log"] = {"hash": f"cpr_{icao}_{now}", "text": log_text}
 
         if key == "callsign" and value != "----":
-            aircraft_state[icao]["airline"] = resolve_airline(value)
+            airline = resolve_airline(value)
+            if field_change_value(aircraft_state[icao].get("airline")) != field_change_value(airline):
+                submit_storage_event("field_change", int(now * 1000),
+                                     {"icao": icao, "field": "airline", "value": field_change_value(airline)})
+            aircraft_state[icao]["airline"] = airline
 
         aircraft_state[icao][key] = value
         aircraft_state[icao]["last_seen"] = now
@@ -4558,6 +4590,12 @@ def update_aircraft(icao, key, value):
             aircraft_state[icao][f"_{key}_update_time"] = now
         if key == "lat":
             aircraft_state[icao]["_lat_update_time"] = now
+
+        if key in FIELD_CHANGE_FIELDS:
+            current_value = field_change_value(value)
+            if field_change_value(previous_value) != current_value or (first_tcas and current_value is not None):
+                submit_storage_event("field_change", int(now * 1000),
+                                     {"icao": icao, "field": key, "value": current_value})
 
         if key == "tcas_ra" and previous_value != value:
             submit_storage_event("tcas", int(now * 1000), {"icao": icao, "tcas_ra": storage_text(value)})
@@ -5457,12 +5495,22 @@ async def main():
 def run_application():
     global DAILY_STORE, ledger_count
     APP_STOP.clear()
-    DAILY_STORE = DailyStore(os.path.join(BASE_DIR, "data", "daily"))
+    archive_root = os.path.join(BASE_DIR, "auto_archive")
+    for folder in ("VDL2", "DATABASES", "SPAT"):
+        os.makedirs(os.path.join(archive_root, folder), exist_ok=True)
+    old_daily = os.path.join(BASE_DIR, "data", "daily-iso")
+    if not os.path.exists(os.path.join(old_daily, "state.db")):
+        old_daily = os.path.join(BASE_DIR, "data", "daily")
+    daily = os.path.join(archive_root, "DATABASES")
+    prepare_iso_directory(old_daily, daily)
+    DAILY_STORE = DailyStore(daily, daily_time=RUNTIME_CONFIG["DATABASE_DAILY_ROLLOVER"])
     original_stdout, original_stderr = sys.stdout, sys.stderr
     stdout_recorder = ConsoleRecorder(original_stdout, DAILY_STORE)
     stderr_recorder = ConsoleRecorder(original_stderr, DAILY_STORE)
     sys.stdout, sys.stderr = stdout_recorder, stderr_recorder
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr)
+    log_handler = logging.StreamHandler(sys.stderr)
+    log_handler.setFormatter(UTCLogFormatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[log_handler])
     # On Windows, Python 3.8+ defaults to ProactorEventLoop which can cause
     # issues with some socket/websockets patterns. Force the Selector loop for
     # compatibility with the websockets library.
@@ -5504,7 +5552,12 @@ def run_application():
         APP_STOP.set()
         for stop_event in receiver_stop_events.values():
             stop_event.set()
-        VDL2_DECODER.stop()
+        decoder_error = None
+        try:
+            VDL2_DECODER.stop()
+        except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            decoder_error = exc
+            print(f"ERROR: VDL2 archive shutdown failed; its spool has been retained: {exc}", file=original_stderr)
         HOSTING_MANAGER.stop()
         for thread in threads:
             thread.join()
@@ -5525,6 +5578,8 @@ def run_application():
                     export3d_store.close()
                 if trail_db_conn is not None:
                     trail_db_conn.close()
+        if decoder_error is not None:
+            raise decoder_error
 
 
 if __name__ == "__main__":

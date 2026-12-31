@@ -44,9 +44,9 @@ Australia/Sydney**, English uppercase month (including MAY); duration is real
 elapsed whole minutes, padded to four digits and capped at 9999. Empty manual
 exports use the requested start and duration `0000`.
 
-Automatic files have an `AUTO_` prefix and go in `DARTS/AUTO_3DSPAT_SAVES/`.
+Automatic files have an `AUTO_` prefix and go in `DARTS/auto_archive/SPAT/`.
 Both directories are created automatically and ignored by Git. The permanent
-`DARTS/data/daily/state.db` contains `export_log` and a persistent serial
+`DARTS/auto_archive/DATABASES/state.db` contains `export_log` and a persistent serial
 counter shared by manual/automatic exports. It is separate from the daily DB
 counter. Serials start at `0000`, increment
 transactionally, and wrap after `FFFF` with a warning. Every attempt is logged

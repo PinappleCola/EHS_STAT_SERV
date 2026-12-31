@@ -51,7 +51,8 @@ class DecoderTests(unittest.TestCase):
         prepared = []
 
         def launch(command, **kwargs):
-            self.assertEqual(prepared, [str(Path(kwargs["cwd"]) / "vdl2.json")])
+            self.assertEqual(len(prepared), 1)
+            self.assertIn("VDL2_JSON_", Path(prepared[0]).name)
             self.assertTrue(Path(prepared[0]).exists())
             self.assertEqual(Path(prepared[0]).stat().st_size, 0)
             self.assertFalse(kwargs["shell"])
@@ -69,6 +70,10 @@ class DecoderTests(unittest.TestCase):
         ])
         for key in ("json_path", "diagnostics_path"):
             self.assertTrue(Path(status[key]).exists())
+        session = Path(status["spool_text_path"]).parent
+        self.assertEqual(session.parent, (self.root / self.config["archive_dir"] / "dumpvdl2_text_logs").resolve())
+        self.assertEqual(Path(status["spool_json_path"]).parent, session)
+        self.assertEqual(Path(status["diagnostics_path"]).parent, session)
         self.assertTrue(status["running"])
         self.assertEqual(self.manager.feed_path, status["json_path"])
         with self.assertRaises(RuntimeError):
@@ -123,7 +128,7 @@ class DecoderTests(unittest.TestCase):
 
     def test_real_process_feed_initial_message_and_restart_archives(self):
         self.executable.write_text(
-            "import json,time,sys\n"
+            "import json,time,sys,datetime\n"
             "args = sys.argv[1:]\n"
             "outputs = [args[i+1] for i,x in enumerate(args) if x == '--output']\n"
             "json_output = next(x for x in outputs if x.startswith('decoded:json:'))\n"
@@ -131,9 +136,9 @@ class DecoderTests(unittest.TestCase):
             "if text_output.endswith('path=-'):\n"
             " print('Human-readable message',flush=True)\n"
             "else:\n"
-            " with open('vdl2.txt','a') as f: f.write('Human-readable message\\n')\n"
+            " with open('vdl2_20261217.txt','a') as f: f.write(datetime.datetime.now(datetime.timezone.utc).strftime('[%Y-%m-%d %H:%M:%S GMT] [136.975]\\n') + 'Human-readable message\\n')\n"
             "print('Receiver ready',file=sys.stderr,flush=True)\n"
-            "record = json.dumps({'vdl2':{'avlc':{}}})+'\\n'\n"
+            "record = json.dumps({'vdl2':{'t':{'sec':int(time.time()),'usec':0},'avlc':{}}})+'\\n'\n"
             "if json_output.endswith('path=-'):\n"
             " print(record, end='', flush=True)\n"
             "else:\n"
@@ -147,21 +152,39 @@ class DecoderTests(unittest.TestCase):
         def launch_fixture(command, **kwargs):
             return real_popen([sys.executable, str(self.executable), *command[1:]], **kwargs)
         with mock.patch.object(DECODER.subprocess, "Popen", side_effect=launch_fixture):
-            first = self.manager.start(self.config, feed.snapshot)
+            first = self.manager.start(self.config, lambda path: feed.snapshot(path, read_existing=True))
             deadline = time.monotonic() + 5
             frames = []
             while time.monotonic() < deadline and not frames:
-                frames = feed.snapshot(first["json_path"])["frames"]
+                frames = feed.snapshot(self.manager.feed_path, read_existing=True)["frames"]
                 if not frames:
                     time.sleep(0.01)
             self.assertEqual(len(frames), 1, "initial message must not be skipped")
             self.assertTrue(self.manager.status()["running"])
-            self.manager.stop()
-            self.assertIn("Human-readable message", Path(first["text_path"]).read_text())
+            stopped = self.manager.stop()
+            self.assertIn("Human-readable message", Path(stopped["text_path"]).read_text())
             self.assertIn("Receiver ready", Path(first["diagnostics_path"]).read_text())
-            second = self.manager.start(self.config, feed.snapshot)
-            self.assertNotEqual(first["json_path"], second["json_path"])
-            self.assertTrue(Path(first["json_path"]).exists())
+            text_archives = list((self.root / self.config["archive_dir"]).glob("VDL2_RAW_*.txt"))
+            json_archives = list((self.root / self.config["archive_dir"]).glob("VDL2_JSON_*.txt"))
+            self.assertEqual(len(text_archives), 1)
+            self.assertEqual(len(json_archives), 1)
+            text_spool = Path(first["spool_text_path"]).parent / "vdl2_20261217.txt"
+            self.assertEqual(text_archives[0].read_text(), text_spool.read_text())
+            self.assertEqual(json_archives[0].read_text(), Path(first["spool_json_path"]).read_text())
+            second = self.manager.start(self.config, lambda path: feed.snapshot(path, read_existing=True))
+            self.assertEqual(stopped["json_path"], second["json_path"])
+            self.assertTrue(Path(first["spool_json_path"]).exists())
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                snapshot = feed.snapshot(self.manager.feed_path, read_existing=True)
+                if snapshot["history_total"] == 2:
+                    break
+                time.sleep(0.01)
+            self.assertEqual(snapshot["history_total"], 2, "daily history must include both decoder sessions")
+            for index in (0, 1):
+                entry = feed.history(self.manager.feed_path, index, snapshot["stream_id"], read_existing=True)
+                self.assertEqual(entry["total"], 2)
+                self.assertIsNotNone(entry["frame"])
 
 
 class DecoderAPITests(unittest.TestCase):
@@ -264,6 +287,16 @@ class DecoderAPITests(unittest.TestCase):
         self.assertEqual(result["config"], self.config)
         self.assertEqual(result["status"]["state"], "not_started")
 
+    def test_old_default_archive_path_updates_without_overriding_custom_paths(self):
+        config_path = self.root / "runtime_config.json"
+        for original, expected in (("data/vdl2", "auto_archive/VDL2"),
+                                   ("data\\vdl2", "auto_archive/VDL2"),
+                                   (str(Path(self.darts.BASE_DIR) / "data" / "vdl2"), "auto_archive/VDL2"),
+                                   ("my-custom-logs", "my-custom-logs")):
+            config_path.write_text(json.dumps({"vdl2_decoder": {"archive_dir": original}}))
+            self.assertEqual(self.darts.load_runtime_config()["vdl2_decoder"]["archive_dir"], expected)
+            self.assertEqual(json.loads(config_path.read_text())["vdl2_decoder"]["archive_dir"], original)
+
     def test_remote_browser_origin_is_rejected(self):
         for origin in ("https://untrusted.example", "null", "http://[invalid"):
             for method in ("GET", "POST", "OPTIONS"):
@@ -286,7 +319,7 @@ class DecoderAPITests(unittest.TestCase):
                 mock.patch.object(self.darts.VDL2_FEED, "snapshot") as snapshot:
             code, result = self.request({"action": "start", "config": self.config})
         self.assertEqual(code, 200, result)
-        snapshot.assert_called_once_with(result["status"]["json_path"])
+        snapshot.assert_called_once_with(result["status"]["json_path"], read_existing=True)
         self.assertEqual(self.darts.get_vdl2_feed_path(), result["status"]["json_path"])
         self.assertEqual(self.request({"json_path": "external.json"}, path="/api/vdl2-config")[0], 409)
         self.assertEqual(self.request({"action": "start", "config": self.config})[0], 409)

@@ -4,6 +4,11 @@ const path = require('path');
 const vm = require('vm');
 
 const liveMap = fs.readFileSync(path.join(__dirname, '..', 'live_map.html'), 'utf8');
+const footerMarkup = liveMap.slice(liveMap.indexOf('<div class="vdl2-footer">'), liveMap.indexOf('<pre id="vdl2-message-popup"'));
+assert.ok(footerMarkup.indexOf('id="vdl2-previous"') < footerMarkup.indexOf('id="vdl2-next"'));
+assert.ok(footerMarkup.indexOf('id="vdl2-next"') < footerMarkup.indexOf('id="vdl2-live"'));
+assert.match(liveMap, /\.vdl2-footer\s*\{[^}]*height:\s*150px/s);
+assert.match(liveMap, /#vdl2-extracted-data\s*\{[^}]*height:\s*94px;[^}]*overflow:\s*auto/s);
 const scriptStart = liveMap.indexOf('    <script>');
 const scriptEnd = liveMap.indexOf('</script>', scriptStart);
 assert.ok(scriptStart >= 0 && scriptEnd > scriptStart);
@@ -647,7 +652,7 @@ assert.strictEqual(drawCalls.length, 0, 'hidden layer must not draw positions');
         },
     };
     context.inspectorFeed = {
-        configured: true, stream_id: 'inspector-session', path: 'session.json',
+        configured: true, stream_id: 'inspector-session', path: 'session.json', history_scope: 'daily',
         history_total: 101, frames: [context.airportRecord, context.inspectorRecord], frame_ids: [100, 101],
         frame_airports: [[], ['YSSY']],
         frame_airport_positions: [[], [{code: 'YSSY', lat: -33.95, lon: 151.18, name: 'Sydney'}]],
@@ -657,6 +662,7 @@ assert.strictEqual(drawCalls.length, 0, 'hidden layer must not draw positions');
     vm.runInContext('ingestVdl2Inspector(inspectorFeed)', context);
     assert.strictEqual(typingTimers.size, 0, 'initial buffer is shown without replaying animation');
     assert.strictEqual(element('vdl2-message-index').textContent, '101 / 101');
+    assert.strictEqual(element('vdl2-history-scope').textContent, 'DAILY MESSAGES');
     assert.ok(element('vdl2-frame-output').textContent.includes('CURRENT'));
     assert.ok(!element('vdl2-frame-output').textContent.includes('Hidden tail'), 'only the selected payload is present');
     assert.ok(element('vdl2-times').textContent.includes('ZULU 14:30:00 21DEC26'));

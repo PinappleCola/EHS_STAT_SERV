@@ -302,7 +302,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(filename)
         self.assertIsNone(payload["metadata"]["serial"])
         self.assertEqual(list(self.output.iterdir()), [])
-        self.assertEqual(list((self.base / "AUTO_3DSPAT_SAVES").iterdir()), [])
+        self.assertEqual(list((self.base / "auto_archive" / "SPAT").iterdir()), [])
         self.assertEqual(self.logs()[0]["status"], "empty")
         self.assertEqual(self.logs()[0]["serial"], -1)
         self.assertEqual(self.logs()[0]["serial_hex"], "")
@@ -319,7 +319,7 @@ class StoreTests(unittest.TestCase):
         self.assertNotIn("is_auto", payload["metadata"])
         self.assertTrue(filename.startswith("AUTO_"))
         self.assertEqual(self.logs()[0]["serial"], 0)
-        self.assertTrue((self.base / "AUTO_3DSPAT_SAVES" / filename).exists())
+        self.assertTrue((self.base / "auto_archive" / "SPAT" / filename).exists())
 
     def test_filename_uses_sample_window_not_requested_window(self):
         self.query.return_value = [row(1, 60000), row(2, 180000)]
@@ -339,7 +339,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(payload["features"], [])
         self.assertEqual(payload["metadata"]["serial"], "0000")
         self.assertEqual(filename, EXPORT.format_export_filename(123456, 123456, 0, True))
-        self.assertTrue((self.base / "AUTO_3DSPAT_SAVES" / filename).exists())
+        self.assertTrue((self.base / "auto_archive" / "SPAT" / filename).exists())
         log = self.logs()[0]
         self.assertEqual(log["status"], "ok")
         self.assertEqual(log["feature_count"], 0)
@@ -369,7 +369,7 @@ class StoreTests(unittest.TestCase):
         self.assertIsNone(filename)
         self.assertEqual(self.logs()[0]["serial"], -1)
         self.assertEqual(self.logs()[0]["status"], "empty")
-        self.assertEqual(list((self.base / "AUTO_3DSPAT_SAVES").iterdir()), [])
+        self.assertEqual(list((self.base / "auto_archive" / "SPAT").iterdir()), [])
 
     def test_automatic_25_hour_dst_window_is_not_clamped_to_manual_24_hours(self):
         end = EXPORT.scheduled_instant(date(2026, 4, 6))
@@ -478,7 +478,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(log["status"], "error")
         self.assertEqual(log["feature_count"], 1)
         self.assertEqual(log["error"], "MemoryError: stream failure")
-        self.assertEqual(list((self.base / "AUTO_3DSPAT_SAVES").iterdir()), [])
+        self.assertEqual(list((self.base / "auto_archive" / "SPAT").iterdir()), [])
 
     def test_streamed_feature_nan_is_rejected(self):
         def builder(rows, apply_backstop):
@@ -521,7 +521,7 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(len(self.logs()), 24)
             self.assertTrue(all(r["status"] == "ok" for r in self.logs()))
             self.assertEqual(len(list(self.output.iterdir())) +
-                             len(list((self.base / "AUTO_3DSPAT_SAVES").iterdir())), 24)
+                             len(list((self.base / "auto_archive" / "SPAT").iterdir())), 24)
         finally:
             other.close()
 

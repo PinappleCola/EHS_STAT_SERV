@@ -244,23 +244,49 @@ compatible antenna setup.** The installed build must support these switches,
 including `--bias`.
 
 **SAVE SETTINGS** persists settings under `vdl2_decoder` in
-`DARTS/runtime_config.json`. **START** saves and launches them, creating a unique
-UTC-named session directory under the archive directory (default
-`DARTS/data/vdl2`; relative paths are resolved from `DARTS`):
+`DARTS/runtime_config.json`. **START** saves and launches them. Daily archives
+are written under the archive directory (default `DARTS/auto_archive/VDL2`; relative
+paths are resolved from `DARTS`):
 
-- `vdl2.txt`: human-readable dumpvdl2 output (some builds may date-suffix it).
-- `vdl2.json`: decoded NDJSON from standard output, consumed by the live map.
-- `decoder.log`: startup diagnostics and errors, with its recent tail displayed
-  in Decoder Manager.
+- `VDL2_RAW_AEDT_31DEC26_2303_0000.txt`: dumpvdl2's human-readable decoded text.
+- `VDL2_JSON_AEDT_31DEC26_2303_0000.txt`: unchanged newline-delimited dumpvdl2 JSON.
 
-Each start creates new files without overwriting previous sessions. HYPER does
-not automatically delete archives; monitor disk usage. Some dumpvdl2 builds
-may rotate their text output to a date-suffixed name.
-The full text and JSON are archived even though the console displays only its
-recent buffer. The reader is primed before launch so the initial frames are not
-skipped. A running process is not proof of RF reception: check diagnostics and
-incoming frames. Exit codes and failures are displayed rather than silently
-restarting the decoder.
+The files share a daily serial, and each filename uses its own first message's
+Sydney date and time. AEST replaces AEDT when applicable. Empty live files
+start with `ACTIVE_` and `0000` for the time, then are renamed on the first
+message. Windows default to **00:30–00:30 Australia/Sydney**. Set
+`VDL2_DAILY_ROLLOVER` in `runtime_config.json` to a four-digit local HHMM and
+restart to change it. Existing windows finish before a changed schedule starts.
+The midnight 3D export and 03:00 daily databases have separate runtime settings.
+The former default `data/vdl2` is redirected to the new default; explicitly
+configured custom archive directories are retained. Earlier files remain where
+they were and are not moved or deleted.
+
+dumpvdl2 writes unchanged text and JSON to a unique session spool; ULTRA copies
+complete lines to the daily files, usually within one second. A durable journal
+replays interrupted copies without duplicate bytes, and later starts append to
+the same daily files. Date-suffixed text spools produced by Windows dumpvdl2
+builds are also discovered in registered sessions. `decoder.log` holds the session
+diagnostics. New session spools are kept in `auto_archive/VDL2/dumpvdl2_text_logs/`
+(or `dumpvdl2_text_logs/` under a custom VDL2 archive directory), with a separate
+subdirectory for each decoder start. Older spools remain where they were and
+are still used for recovery. These files are decoded dumpvdl2 output, not raw RF
+samples; the configured dumpvdl2 message filter still applies. The spool, archive
+state and files are retained; they can require
+roughly twice the VDL2 output size, so monitor disk usage and back them up
+together. Do not move or delete them while ULTRA is running. A spool failure is
+reported in Decoder Manager and the server console; retained data is retried when
+storage recovers.
+An unfinished line stays in its spool and is reported as unarchived bytes until
+the line is completed; it is not silently discarded.
+The raw-text header remains **UTC** (`GMT`), because dumpvdl2's unmodified
+output is used consistently across supported platforms. The map also displays
+Sydney time. These files are decoded dumpvdl2 output, not raw RF frames.
+
+A running process is not proof of RF reception: check diagnostics and incoming
+frames. A power cut, full disk, dumpvdl2's own output-queue overflow, or receiver
+downtime can still lose data; the spool does not guarantee zero loss. Exit codes
+and failures are displayed rather than silently restarting the decoder.
 
 **STOP** terminates only the process HYPER started; an unresponsive process is
 killed after five seconds. Archives remain available. Stop before changing
@@ -281,19 +307,23 @@ The path is persisted as `vdl2_json_path`. Use **VDL-M2** to show or hide map
 elements and **VDL-M2 CONSOLE** to independently show or hide the
 console; reading continues while either is hidden.
 
-The reader starts at the end of the file and polls for newly appended frames
-once per second. The draggable, resizable console inspects **one selected
+An independently selected external feed starts at the end of its file; a
+managed decoder reads the entire current daily JSON archive, including messages
+from previous launches that day. Both are polled approximately once per second.
+The draggable, resizable console inspects **one selected
 message**, with a scrollable payload, source/destination addresses and any
 currently matched live ADS-B callsigns, radio telemetry, and reception times
 in Zulu and Sydney local time (AEDT/AEST). Its layout is saved in the browser.
 **LIVE** follows the latest received message; turn it off or use the arrow
-buttons to browse every message observed during the current feed session.
+buttons to browse every message available in the selected daily archive (or
+observed during the current external-feed session).
 Reception continues while browsing, and the counter shows how many newer
 messages are waiting. Returning to LIVE does not replay old typing effects.
 Only newly received messages type out; polling, ADS-B refreshes, historical
 selection and reopening the console never retype an existing message.
 History uses offsets into the original JSON file, not an unlimited in-memory
-payload buffer. Restarting HYPER, switching feeds, or replacing/truncating the
+payload buffer. The counter shows the selected index and total scrollable daily
+messages for the managed decoder. Switching feeds or replacing/truncating the
 file starts a new history session; keep the archive file available while browsing.
 Clicking an envelope toggles a small floating box beside it containing only
 its ACARS message, with the coordinate string used for the fix highlighted.
