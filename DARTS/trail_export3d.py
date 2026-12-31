@@ -230,8 +230,8 @@ class Export3DStore:
 
     def __init__(self, db_path, base_dir):
         self.base_dir = Path(base_dir)
-        for name in ("3DSPAT_SAVES", "AUTO_3DSPAT_SAVES"):
-            os.makedirs(str(self.base_dir / name), exist_ok=True)
+        for folder in (self.base_dir / "3DSPAT_SAVES", self.base_dir / "auto_archive" / "SPAT"):
+            folder.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         if str(db_path) != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -371,7 +371,7 @@ class Export3DStore:
                 filename = format_export_filename(
                     from_ms if first_ms is None else first_ms,
                     from_ms if last_ms is None else last_ms, serial, is_auto)
-                folder = self.base_dir / ("AUTO_3DSPAT_SAVES" if is_auto else "3DSPAT_SAVES")
+                folder = self.base_dir / "auto_archive" / "SPAT" if is_auto else self.base_dir / "3DSPAT_SAVES"
                 os.makedirs(str(folder), exist_ok=True)
                 destination = folder / filename
                 temporary = folder / f".{filename}.{uuid.uuid4().hex}.part"

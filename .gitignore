@@ -7,6 +7,8 @@ DARTS/*.db-shm
 DARTS/data/
 DARTS/3DSPAT_SAVES/
 DARTS/AUTO_3DSPAT_SAVES/
+DARTS/auto_archive/*/*
+!DARTS/auto_archive/*/.gitkeep
 .dev-workflow.local.json
 .dev-workflow-history.json
 .darts-dev-backups/

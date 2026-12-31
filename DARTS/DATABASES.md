@@ -1,18 +1,25 @@
 # ULTRA database storage
 
-ULTRA writes local SQLite files under `DARTS/data/daily/`. It does not use a
+ULTRA writes local SQLite files under `DARTS/auto_archive/DATABASES/`. It does not use a
 shared or remote database server. Existing `TELEMETRY.db`, `AUDIT.db` and
 `DATABASE.db` are neither read nor modified by the new storage service. Keep
 them for manual extraction; this is a fresh start, not a data migration.
 Generated files are ignored by Git. The already-tracked legacy files remain
-in the repository until their owner has extracted them.
+in the repository until their owner has extracted them. Previous version-1
+daily archives under `data/daily/` (or `data/daily-iso/`) are left untouched. On first startup, ULTRA
+copies permanent settings, aircraft history and export history into the new
+state database; it does not migrate old daily records. An undelivered old inbox
+blocks the upgrade: run the previous ULTRA version to flush it first.
 
 ## Daily files
 
 At startup all three files for the current recording window are created, even
-before data arrives. Windows run from **03:00 to 03:00 Australia/Sydney**, using
+before data arrives. By default windows run from **03:00 to 03:00 Australia/Sydney**, using
 local calendar dates rather than fixed 24-hour intervals. DST windows can be
 23 or 25 hours. This is staggered from the default midnight 3D JSON export.
+Set `DATABASE_DAILY_ROLLOVER` in `runtime_config.json` to a four-digit local
+HHMM time; restart to apply it. An already-open window retains its original
+end time, and the next window joins it without overlap.
 Restarting appends to the existing window rather than allocating another serial.
 Missed database rollover is completed at startup.
 
@@ -42,7 +49,10 @@ for analysis; opening a live database in a tool can block its WAL checkpoint.
 
 ## Schemas
 
-All timestamps are integer **UTC epoch milliseconds**. Missing/invalid data is
+Daily record and `file_info` timestamps are **ISO-8601 UTC text**, for example
+`2026-12-31T06:17:00.123Z`. Milliseconds preserve reception precision. Internal
+catalog/inbox timing and rolling trails remain numeric; Kepler's numeric time
+filter is unchanged. Missing/invalid data is
 `NULL`; numeric columns contain numbers, with units in their names.
 Every daily file has a `file_info` row containing schema version, window,
 timezone, serial, first/last record time, TCAS summary and sealed status.
@@ -50,7 +60,7 @@ Unsupported schema versions fail explicitly instead of applying ad hoc ALTERs.
 
 | File | Tables |
 | --- | --- |
-| Telemetry | `observations`, `aircraft`, `capabilities`, `sightings`, `waypoint_scores`, `tcas_events`, `file_info` |
+| Telemetry | `observations`, `field_changes`, `aircraft`, `capabilities`, `sightings`, `waypoint_scores`, `tcas_events`, `file_info` |
 | Audit | `crossings`, `points`, `file_info` |
 | Console | `entries`, `file_info` |
 
@@ -61,6 +71,24 @@ position, pressure altitude/radio height, air/ground state, GS/TAS/IAS/Mach,
 true track/track rate, magnetic heading/roll, vertical rates, weather,
 MCP/FMS altitude, selected heading, barometric setting, autopilot modes,
 NACp/SIL/NIC baro, RSSI and TCAS/threat data.
+
+`field_changes` records changes to approved live fields as they reach ULTRA,
+without waiting for the snapshot cycle. `ts_utc` is the host's field-update time,
+not necessarily the aircraft's measurement or transmission time. `sequence`
+preserves insertion order within that daily file, even for equal timestamps;
+late arrivals can be appended after newer timestamps. `field` uses the live field
+name (for example `track` is true track and `heading` is magnetic heading).
+`value_json` preserves the live value's JSON type and formatting; missing values
+are JSON `null`. This includes the first observed TCAS value and derived airline
+changes. Identical repeated values do not create rows. Previously recorded
+snapshots cannot be backfilled into a field-change history.
+
+```sql
+SELECT ts_utc, icao, field, value_json
+FROM field_changes
+WHERE icao = 'ABC123'
+ORDER BY sequence;
+```
 
 Raw true track (`track_deg_true`), magnetic heading (`heading_deg_mag`) and
 autopilot selected heading (`selected_heading_deg`) remain **distinct**.
@@ -100,7 +128,9 @@ space and back up archives and `state.db`. See [3D exports](TRAIL_EXPORTS.md).
 
 Reception and live WebSocket updates do not wait for daily SQLite writes.
 Producers enqueue events; a separate worker samples/flushes approximately once
-per second. There is no queue-depth telemetry dropping.
+per second. Field changes are queued immediately and delivered in batches; there
+is no queue-depth telemetry dropping. The journal increases write volume and
+disk use, and its throughput depends on the receiver traffic and storage device.
 
 The worker commits events to a `synchronous=FULL` SQLite inbox in `state.db`
 before delivering to daily files. Each event has an ID, so a crash after daily
@@ -115,7 +145,8 @@ This is **not** a promise of zero loss under all failures: a power cut can lose
 the roughly one-second uncommitted sampling/queue interval (or more if storage
 is stalled). Full disk, a failed drive or permission errors cannot magically
 persist records; in-memory backlogs need working storage before shutdown.
-No receiver data is recorded while the server is off. Intermediate non-TCAS
-field changes within a one-second sampling interval are intentionally
-coalesced into its latest snapshot. Live and disk latency are different; no
-latency reduction is claimed without receiver benchmarking.
+No receiver data is recorded while the server is off. Intermediate field changes
+within a one-second sampling interval are coalesced in snapshots but retained in
+the field-change journal if received and queued. Repeated identical messages,
+raw RF frames and excluded fields are not captured by that journal. Live and disk
+latency are different; no latency reduction is claimed without receiver benchmarking.

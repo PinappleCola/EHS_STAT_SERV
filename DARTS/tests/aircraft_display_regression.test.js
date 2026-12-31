@@ -124,6 +124,14 @@ for (const [update, colour] of [
     assert.strictEqual(ctx.fillStyle, colour);
     assert.strictEqual(ctx.strokeStyle, colour);
 }
+Object.assign(context.planes[0], { squawk: '1200', tcas_ra: 'CLEAN', alt: 5000, is_coasting: true });
+run(render + '}}});');
+assert.strictEqual(ctx.strokeStyle, '#aabbcc50', 'quiet aircraft feeler dims with its icon');
+assert.strictEqual(ctx.strokeStyle, ctx.fillStyle);
+context.getRenderablePos = () => ({ lat: 0, lon: 0, stalePos: true });
+run(render + '}}});');
+assert.strictEqual(ctx.strokeStyle, '#aabbcc90', 'stale-position feeler matches its icon');
+assert.strictEqual(ctx.strokeStyle, ctx.fillStyle);
 
 for (const [id, on] of [
     ['btn-adsb-toggle', true], ['btn-vdl2-toggle', false], ['btn-acars-toggle', false],

@@ -513,12 +513,22 @@ class Vdl2JsonFeed:
         frame = json.loads(raw.decode("utf-8-sig").strip())
         return self._frame_metadata(frame, frame_id)[0]
 
-    def _ingest(self, path):
+    def _ingest(self, path, read_existing=False):
         path = path.strip() if isinstance(path, str) else ""
         new_frames = []
         state = self.state
         if path != state["path"]:
-            self._reset(path)
+            same_file = False
+            if read_existing and path and state["identity"] is not None:
+                try:
+                    stat = os.stat(path)
+                    same_file = (stat.st_dev, stat.st_ino) == state["identity"]
+                except OSError:
+                    pass
+            if same_file:
+                state["path"] = path
+            else:
+                self._reset(path)
 
         if path:
             self._refresh_airport_lookup()
@@ -529,7 +539,7 @@ class Vdl2JsonFeed:
                     identity = (stat.st_dev, stat.st_ino)
                     if state["identity"] is None:
                         state["identity"] = identity
-                        state["offset"] = stat.st_size
+                        state["offset"] = 0 if read_existing else stat.st_size
                     else:
                         tail = state["tail"]
                         feed_file.seek(max(0, state["offset"] - len(tail)))
@@ -619,9 +629,9 @@ class Vdl2JsonFeed:
 
         return new_frames
 
-    def history(self, path, index=None, expected_stream_id=None):
+    def history(self, path, index=None, expected_stream_id=None, read_existing=False):
         with self.lock:
-            self._ingest(path)
+            self._ingest(path, read_existing)
             state = self.state
             total = len(state["history"])
             if expected_stream_id is not None and expected_stream_id != self.stream_id:
@@ -635,7 +645,7 @@ class Vdl2JsonFeed:
                         frame = self._read_entry(feed_file, selected)
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                     # The writer may replace the archive between ingestion and lookup.
-                    self._ingest(path)
+                    self._ingest(path, read_existing)
                     total = len(state["history"])
                     selected = max(0, min(index if index is not None else total - 1, total - 1)) if total else None
                     if selected is not None:
@@ -653,9 +663,9 @@ class Vdl2JsonFeed:
             return {"stream_id": self.stream_id, "path": state["path"],
                     "total": total, "index": selected, "frame": frame}
 
-    def snapshot(self, path, observer=None):
+    def snapshot(self, path, observer=None, read_existing=False):
         with self.lock:
-            new_frames = self._ingest(path)
+            new_frames = self._ingest(path, read_existing)
             state = self.state
             if observer is None:
                 missing = len(state["history"]) - len(new_frames) - state["snapshot_cursor"]

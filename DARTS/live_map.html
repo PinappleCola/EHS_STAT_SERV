@@ -129,6 +129,7 @@
             border: 1px solid #38bdf8; border-radius: 6px; z-index: 200;
             box-shadow: 0 15px 40px rgba(0,0,0,0.95); flex-direction: column; pointer-events: auto;
         }
+        #rx-config-modal { width: min(600px, calc(100vw - 32px)); }
         .rx-modal-header { background: #0369a1; padding: 10px 15px; font-weight: bold; color: white; display: flex; justify-content: space-between; align-items: center; border-radius: 5px 5px 0 0; }
         .rx-modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
         .rx-receiver-block { border: 1px solid #1e293b; border-radius: 4px; padding: 12px; background: rgba(3,7,18,0.6); }
@@ -155,7 +156,7 @@
         .rx-console-row { display: flex; gap: 8px; margin-bottom: 8px; }
         .rx-console-title { margin-bottom: 8px; }
         .rx-console-label-select { max-width: 80px; }
-        .rx-console-output { background:#020617; color:#cbd5e1; border:1px solid #334155; border-radius:3px; padding:8px; min-height:86px; max-height:160px; overflow:auto; font-size:0.74em; line-height:1.35; white-space:pre-wrap; }
+        .rx-console-output { background:#020617; color:#cbd5e1; border:1px solid #334155; border-radius:3px; padding:8px; min-height:86px; max-height:160px; overflow:auto; font-size:0.85em; line-height:1.35; white-space:pre-wrap; }
         #vdl2-console {
             display: none; position: fixed; right: 28px; bottom: 100px;
             width: min(820px, calc(100vw - 32px)); height: min(590px, calc(100vh - 100px));
@@ -174,29 +175,30 @@
         .vdl2-control:focus-visible, .vdl2-chip:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
         .vdl2-control:disabled { opacity: 0.35; cursor: default; }
         #vdl2-live[aria-pressed="true"] { color: #e9d5ff; border-color: #c026d3; background: #581c8766; }
-        .vdl2-summary { display: flex; flex-wrap: wrap; border-bottom: 1px solid #164e63; flex-shrink: 0; }
-        .vdl2-endpoints { display: flex; flex: 1 1 240px; align-items: center; justify-content: space-around; padding: 10px; gap: 8px; }
-        .vdl2-endpoint { text-align: center; font-size: 11px; color: #94a3b8; }
+        .vdl2-summary { display: flex; flex-wrap: wrap; height: 110px; box-sizing: border-box; border-bottom: 1px solid #164e63; flex: 0 0 110px; overflow: auto; }
+        .vdl2-endpoints { display: flex; flex: 1 1 240px; min-width: 0; align-items: center; justify-content: space-around; padding: 10px; gap: 8px; }
+        .vdl2-endpoint { min-width: 0; text-align: center; font-size: 11px; color: #94a3b8; }
         .vdl2-endpoint strong { display: block; color: #bae6fd; font-size: 16px; }
-        .vdl2-endpoint span { display: block; color: #67e8f9; min-height: 15px; }
+        .vdl2-endpoint span { display: block; color: #67e8f9; min-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .vdl2-endpoint-box { margin-top: 5px; padding: 5px 12px; border: 1px solid #155e75; border-radius: 4px; }
         .vdl2-direction { color: #22d3ee; font-size: 24px; }
         #vdl2-telemetry, #vdl2-times { margin: 0; padding: 10px; font-size: 11px; line-height: 1.55; color: #a5d9f3; white-space: pre; }
         .vdl2-reception { display: flex; flex: 1 1 330px; justify-content: space-around; border-left: 1px solid #164e63; }
         #vdl2-adsb-match { display: block; margin: 0 10px 8px; padding: 4px 8px; text-align: center; border: 1px solid #334155; border-radius: 3px; color: #64748b; font-size: 11px; }
         #vdl2-adsb-match.matched { color: #4ade80; border-color: #22c55e; background: #14532d55; }
-        #vdl2-feed-status, #vdl2-inspector-notice { padding: 4px 12px; color: #94a3b8; font-size: 10px; overflow-wrap: anywhere; flex-shrink: 0; }
-        #vdl2-inspector-notice:empty { display: none; }
-        #vdl2-frame-output { flex: 1; min-height: 60px; margin: 0 8px 8px; padding: 10px; border: 1px solid #164e63; border-radius: 4px; overflow: auto; color: #cbd5e1; font-family: inherit; font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-console-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #vdl2-feed-status, #vdl2-inspector-notice { height: 20px; box-sizing: border-box; padding: 3px 12px; color: #94a3b8; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+        #vdl2-frame-output { flex: 1; min-height: 36px; margin: 0 8px 8px; padding: 10px; border: 1px solid #164e63; border-radius: 4px; overflow: auto; color: #cbd5e1; font-family: inherit; font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-console-scale, 1)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
         #vdl2-console .vdl2-position-data, #vdl2-console .vdl2-position-coordinates { color: #ffff00; background: transparent; }
-        .vdl2-footer { display: flex; gap: 10px; padding: 10px 12px 14px; border-top: 1px solid #164e63; flex-shrink: 0; }
+        .vdl2-footer { display: flex; gap: 10px; padding: 10px 12px 14px; border-top: 1px solid #164e63; flex: 0 0 150px; height: 150px; box-sizing: border-box; }
         .vdl2-extracted { flex: 1; min-width: 0; color: #67e8f9; font-size: 11px; }
-        #vdl2-extracted-data { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 94px; overflow: auto; }
+        #vdl2-extracted-data { display: flex; align-content: flex-start; flex-wrap: wrap; gap: 6px; margin-top: 6px; height: 94px; overflow: auto; }
         .vdl2-chip { color: #ffff00; font: inherit; font-size: 11px; padding: 5px 8px; border: 1px solid #716b17; border-radius: 3px; background: #0f172a; }
         button.vdl2-chip { cursor: pointer; }
         .vdl2-chip.predicted { border-style: dashed; }
         .vdl2-empty { color: #64748b; }
-        .vdl2-navigation { text-align: right; min-width: 130px; }
+        .vdl2-navigation { text-align: right; flex: 0 0 170px; white-space: nowrap; align-self: flex-end; }
+        .vdl2-navigation .vdl2-control { min-width: 40px; }
+        #vdl2-history-scope { color: #94a3b8; font-size: 10px; }
         #vdl2-message-index { color: #67e8f9; font-size: 15px; }
         #vdl2-newer-count { color: #94a3b8; font-size: 10px; min-height: 16px; padding: 3px 0; }
         #vdl2-message-popup { display: none; position: absolute; z-index: 61; margin: 0; padding: 8px; max-width: min(360px, calc(100vw - 24px)); max-height: 180px; overflow: auto; background: rgba(2, 6, 23, 0.96); color: #cbd5e1; border: 1px solid #67e8f9; border-radius: 4px; font-family: var(--vdl2-font-family, 'B612 Mono', 'Consolas', monospace); font-size: calc(var(--vdl2-font-size, 11px) * var(--vdl2-message-scale, 1)); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -484,7 +486,7 @@
                 </div>
                 <div class="rx-input-row">
                     <label class="rx-input-label" for="vdl2-archive-dir">LOGS</label>
-                    <input id="vdl2-archive-dir" class="rx-input" type="text" placeholder="data/vdl2">
+                    <input id="vdl2-archive-dir" class="rx-input" type="text" placeholder="auto_archive/VDL2">
                 </div>
                 <div class="rx-input-row">
                     <label class="rx-input-label" for="vdl2-device">DEVICE</label>
@@ -514,7 +516,7 @@
                 </div>
                 <div id="vdl2-decoder-action-status" class="vdl2-config-status"></div>
                 <pre id="vdl2-decoder-status" class="rx-console-output">Checking decoder status...</pre>
-                <div class="vdl2-config-status">Each START saves these settings and creates paired text/JSON archives. Paths are on the server PC. Only HYPER's decoder is stopped. BIAS-T supplies antenna power; enable it only for a compatible setup.</div>
+                <div class="vdl2-config-status">Each START saves settings and continues the daily text/JSON archives. Paths are on the server PC. Only ULTRA's decoder is stopped. BIAS-T supplies antenna power; enable it only for a compatible setup.</div>
             </div>
             <div class="rx-receiver-block">
                 <div class="rx-receiver-title">EXTERNAL VDL2 JSON FEED (OPTIONAL)</div>
@@ -598,7 +600,6 @@
         <div id="vdl2-drag-handle" class="vdl2-console-header">
             <h2>VHF DATALINK - MODE 2</h2>
             <div class="vdl2-controls">
-                <button id="vdl2-live" class="vdl2-control" aria-pressed="true" title="Follow incoming messages">LIVE</button>
                 <button id="vdl2-close" class="vdl2-control" aria-label="Close VDL-M2 inspector">X</button>
             </div>
         </div>
@@ -624,10 +625,12 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         <div class="vdl2-footer">
             <div class="vdl2-extracted">EXTRACTED DATA<div id="vdl2-extracted-data"><span class="vdl2-empty">No selected message</span></div></div>
             <div class="vdl2-navigation">
+                <div id="vdl2-history-scope">FEED MESSAGES</div>
                 <div id="vdl2-message-index">0 / 0</div>
                 <div id="vdl2-newer-count" aria-live="polite"></div>
                 <button id="vdl2-previous" class="vdl2-control" aria-label="Previous message" disabled>&#8592;</button>
                 <button id="vdl2-next" class="vdl2-control" aria-label="Next message" disabled>&#8594;</button>
+                <button id="vdl2-live" class="vdl2-control" aria-pressed="true" title="Follow incoming messages">LIVE</button>
             </div>
         </div>
     </section>
@@ -1212,6 +1215,8 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                 output.textContent = `> ${command}\n${data.response || '(no response)'}\n\n${data.note || ''}`;
             } catch (e) {
                 output.textContent = `> ${command}\nERROR: ${e}`;
+            } finally {
+                output.scrollTop = output.scrollHeight;
             }
         }
 
@@ -1273,9 +1278,14 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                 status.text_path ? `Text: ${status.text_path}` : '',
                 status.json_path ? `JSON: ${status.json_path}` : '',
                 status.diagnostics_path ? `Diagnostics: ${status.diagnostics_path}` : '',
+                status.archive && status.archive.files ? `Daily archives: ${status.archive.files.join(', ')}` : '',
+                status.archive && status.archive.pending_bytes ? `Unarchived spool: ${status.archive.pending_bytes} bytes` : '',
+                status.archive && status.archive.error ? `Archive ERROR: ${status.archive.error}` : '',
                 status.diagnostics,
             ].filter(Boolean).join('\n');
-            document.getElementById('vdl2-decoder-status').textContent = text;
+            const output = document.getElementById('vdl2-decoder-status');
+            output.textContent = text;
+            output.scrollTop = output.scrollHeight;
             document.getElementById('vdl2-decoder-save').disabled = status.running || vdl2DecoderBusy;
             document.getElementById('vdl2-decoder-start').disabled = status.running || vdl2DecoderBusy;
             document.getElementById('vdl2-decoder-stop').disabled = !status.running || vdl2DecoderBusy;
@@ -1924,6 +1934,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         let vdl2InspectorFrame = null;
         let vdl2InspectorIndex = null;
         let vdl2HistoryTotal = 0;
+        let vdl2HistoryScope = 'feed';
         let vdl2InspectorStream = null;
         let vdl2InspectorPath = null;
         let vdl2FollowLive = true;
@@ -1933,6 +1944,8 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
 
         function updateVdl2Navigation() {
             document.getElementById('vdl2-live').setAttribute('aria-pressed', String(vdl2FollowLive));
+            document.getElementById('vdl2-history-scope').textContent =
+                vdl2HistoryScope === 'daily' ? 'DAILY MESSAGES' : 'FEED MESSAGES';
             document.getElementById('vdl2-message-index').textContent =
                 `${vdl2InspectorIndex === null ? 0 : vdl2InspectorIndex + 1} / ${vdl2HistoryTotal}`;
             const newer = vdl2InspectorIndex === null ? vdl2HistoryTotal : Math.max(0, vdl2HistoryTotal - vdl2InspectorIndex - 1);
@@ -2085,6 +2098,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         }
 
         function ingestVdl2Inspector(feed) {
+            vdl2HistoryScope = feed.history_scope === 'daily' ? 'daily' : 'feed';
             const sourceChanged = vdl2InspectorStream !== feed.stream_id || vdl2InspectorPath !== feed.path;
             const previousTotal = vdl2HistoryTotal;
             if (sourceChanged) {
@@ -4015,12 +4029,12 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
 
                             rCtx.globalAlpha = elementBrightness * (isDimmed ? 0.3 : 1.0);
 
-                            if (aircraftDisplay.visible && aircraftDisplay.feeler) drawAircraftFeeler(rCtx, pt.x, pt.y, bearing, baseColor);
-
                             rCtx.fillStyle = baseColor; 
                             if (p.is_coasting) rCtx.fillStyle = baseColor + '50';
-                            else if (!isDimmed) { rCtx.shadowBlur = glowBlur(8); rCtx.shadowColor = baseColor; }
                             if (renderPos.stalePos) rCtx.fillStyle = baseColor + '90';
+
+                            if (aircraftDisplay.visible && aircraftDisplay.feeler) drawAircraftFeeler(rCtx, pt.x, pt.y, bearing, rCtx.fillStyle);
+                            if (!p.is_coasting && !isDimmed) { rCtx.shadowBlur = glowBlur(8); rCtx.shadowColor = baseColor; }
                             
                             if (aircraftDisplay.visible) drawAircraftIcon(rCtx, pt.x, pt.y, heading, p.emitter_category);
                             rCtx.shadowBlur = 0; rCtx.globalAlpha = elementBrightness;
