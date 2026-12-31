@@ -260,7 +260,7 @@
         .ultra-logo { font: italic 900 28pt/1 Posterama, 'Arial Black', sans-serif; }
         .clocks { display: flex; flex-direction: column; font: bold 13px/1.3 var(--time-font, 'Hornet Display'), sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .left-controls, .right-controls { position: absolute; display: flex; flex-direction: column; gap: 5px; background: none; border: 0; box-shadow: none; backdrop-filter: none; padding: 0; }
-        .left-controls { left: 28px; top: 116px; max-height: calc(100vh - 220px); overflow-y: auto; }
+        .left-controls { left: 28px; top: 92px; max-height: calc(100vh - 186px); overflow-y: auto; }
         .right-controls { right: 28px; top: 28px; }
         .left-controls .btn-action, .left-controls .select-button, .right-controls > .btn-action {
             width: 76px; min-height: 28px; padding: 3px; box-sizing: border-box;
@@ -282,13 +282,21 @@
         .left-controls .select-button { display: flex; align-items: center; justify-content: center; position: relative; border-radius: 3px; cursor: pointer; }
         .select-button select, .select-button input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0 !important; }
         .select-button:focus-within { outline: 2px solid #38bdf8; outline-offset: 2px; }
-        .control-gap { height: min(3vh, 30px); flex-shrink: 0; }
+        .control-gap { height: min(1.2vh, 14px); flex-shrink: 0; }
         .layer-gap { height: 12px; flex-shrink: 0; }
         .map-luma { position: absolute; right: 28px; bottom: 96px; padding: 4px 8px; }
         @media (max-height: 650px) { .map-luma { bottom: 66px; } }
         .timeline { position: absolute; left: 28px; right: 28px; bottom: 18px; height: 70px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
         .timeline .trail-readout { width: auto; min-width: 0; height: auto; margin: 0; font-size: 12px; }
         .timeline .dual-slider { width: calc(100% - 24px); min-width: 0; height: 24px; margin: 0; }
+        @media (max-height: 900px) {
+            .left-controls { gap: 3px; }
+        }
+        @media (max-height: 760px) {
+            .left-controls { gap: 3px; }
+            .left-controls .btn-action, .left-controls .select-button { min-height: 23px; flex-shrink: 0; padding: 1px 3px; }
+            .control-gap { height: 3px; }
+        }
         @media (max-height: 650px) {
             .left-controls { top: 80px; max-height: calc(100vh - 170px); }
             .control-gap { height: 3px; }
@@ -323,7 +331,7 @@
                 </select>
             </label>
             <button id="btn-mono-map" class="btn-action btn-toggle" type="button" aria-pressed="false">MAP MONO</button>
-            <label class="select-button" for="map-mono-color" title="Map monochrome tint">COLOUR SELECTOR<input id="map-mono-color" type="color" value="#ffffff" aria-label="Map monochrome tint"></label>
+            <label class="select-button" for="map-mono-color" title="Map monochrome tint">MAP COLOUR<input id="map-mono-color" type="color" value="#ffffff" aria-label="Map monochrome tint"></label>
             <div class="control-gap"></div>
             <button id="btn-rx-config" class="btn-action" onclick="toggleRxConfigModal()">DECODER MANAGER</button>
             <button id="btn-audit" class="btn-action" onclick="toggleAuditModal()">AUDIT CONFIG</button>
@@ -336,14 +344,21 @@
             <div class="control-gap"></div>
             <button id="btn-elem-refresh" class="btn-action" title="Reload all GeoJSON map sources">ELEMENT REFRESH</button>
             <button id="btn-lock" class="btn-action">SNAP LOCATION</button>
+            <div class="control-gap"></div>
+            <button id="btn-aircraft-toggle" class="btn-action btn-toggle active" type="button" aria-pressed="true">AIRCRAFT</button>
+            <button id="btn-dynamic-aircraft" class="btn-action btn-toggle active" type="button" aria-pressed="true">DYNAMIC AIRCRAFT</button>
+            <label class="select-button" for="icon-colour" title="Aircraft and feeler colour">ICON COLOUR<input id="icon-colour" type="color" value="#ffcc00" aria-label="Aircraft and feeler colour"></label>
+            <button id="btn-phosphor-glow" class="btn-action btn-toggle" type="button" aria-pressed="false">PHOSPHOR GLOW</button>
+            <button id="btn-icon-size" class="btn-action" type="button" title="Cycle aircraft icon size">NORM ICON</button>
         </div>
         <div class="right-controls hud-panel" aria-label="Map layers and controls">
             <button id="btn-adsb-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">ADS-B</button>
+            <button id="btn-feeler-toggle" class="btn-action btn-toggle layer-button active" type="button" aria-pressed="true">FEELER</button>
             <button id="btn-vdl2-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false">VDL-M2</button>
             <button id="btn-acars-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false" title="ACARS layer placeholder">ACARS</button>
-            <button id="btn-ifr-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">IFR</button>
-            <button id="btn-vfr-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">VFR</button>
-            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">AUDIT</button>
+            <button id="btn-ifr-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false">IFR</button>
+            <button id="btn-vfr-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false">VFR</button>
+            <button id="btn-audit-layer-toggle" class="btn-action btn-toggle layer-button" aria-pressed="false">AUDIT</button>
             <button id="btn-landmarks-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">LANDMARKS</button>
             <button id="btn-airspace-toggle" class="btn-action btn-toggle layer-button active" aria-pressed="true">AERODROME</button>
             <button id="btn-network" class="btn-action btn-toggle layer-button" aria-pressed="false">MAP</button>
@@ -686,15 +701,132 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         });
         document.getElementById('btn-adsb-toggle').addEventListener('click', event => {
             adsbLayerVisible = !adsbLayerVisible;
-            if (!adsbLayerVisible) {
-                const aircraftIds = new Set(lastAircraftList.map(plane => plane.icao));
-                if (aircraftIds.has(hoveredEntity)) hoveredEntity = null;
-                if (aircraftIds.has(lockedEntity)) lockedEntity = null;
-                if (aircraftIds.has(secondaryEntity)) secondaryEntity = null;
-            }
             event.currentTarget.classList.toggle('active', adsbLayerVisible);
             event.currentTarget.setAttribute('aria-pressed', String(adsbLayerVisible));
         });
+        // --- Aircraft icon display ---
+        const AIRCRAFT_DISPLAY_KEY = 'dart_aircraft_display';
+        const ICON_SIZES = { SMALL: 0.75, NORM: 1, LARGE: 1.4 };
+        const aircraftDisplay = { dynamic: true, glow: false, size: 'NORM', visible: true, feeler: true, colour: '#ffcc00' };
+        try { Object.assign(aircraftDisplay, JSON.parse(localStorage.getItem(AIRCRAFT_DISPLAY_KEY)) || {}); } catch(e) {}
+        if (!ICON_SIZES[aircraftDisplay.size]) aircraftDisplay.size = 'NORM';
+        if (!/^#[0-9a-f]{6}$/i.test(aircraftDisplay.colour)) aircraftDisplay.colour = '#ffcc00';
+        // Layer visibility starts enabled on each launch; appearance preferences are retained.
+        aircraftDisplay.visible = true;
+        aircraftDisplay.feeler = true;
+        const glowBlur = px => aircraftDisplay.glow ? px : 0;
+
+        function updateAircraftDisplayButtons() {
+            [['btn-dynamic-aircraft', 'dynamic'], ['btn-phosphor-glow', 'glow'], ['btn-aircraft-toggle', 'visible'], ['btn-feeler-toggle', 'feeler']].forEach(([id, key]) => {
+                const button = document.getElementById(id);
+                button.classList.toggle('active', aircraftDisplay[key]);
+                button.setAttribute('aria-pressed', String(aircraftDisplay[key]));
+                button.onclick = () => {
+                    aircraftDisplay[key] = !aircraftDisplay[key];
+                    saveAircraftDisplay();
+                };
+            });
+            const sizeButton = document.getElementById('btn-icon-size');
+            sizeButton.textContent = `${aircraftDisplay.size} ICON`;
+            sizeButton.onclick = () => {
+                const sizes = Object.keys(ICON_SIZES);
+                aircraftDisplay.size = sizes[(sizes.indexOf(aircraftDisplay.size) + 1) % sizes.length];
+                saveAircraftDisplay();
+            };
+            document.getElementById('icon-colour').value = aircraftDisplay.colour;
+        }
+        function saveAircraftDisplay() {
+            localStorage.setItem(AIRCRAFT_DISPLAY_KEY, JSON.stringify(aircraftDisplay));
+            updateAircraftDisplayButtons();
+        }
+        updateAircraftDisplayButtons();
+        document.getElementById('icon-colour').addEventListener('input', event => {
+            aircraftDisplay.colour = event.currentTarget.value;
+            saveAircraftDisplay();
+        });
+
+        function aircraftBearing(plane) {
+            const validBearing = value => {
+                if (value === null || value === undefined || value === '' || value === '----') return null;
+                const number = Number(value);
+                return Number.isFinite(number) && number >= 0 && number <= 360 ? number % 360 : null;
+            };
+            const track = validBearing(plane.track);
+            if (track !== null) return track;
+            if (plane.display_heading_source === 'selected_heading') return null;
+            return validBearing(plane.display_heading);
+        }
+
+        function drawAircraftFeeler(ctx, x, y, bearing, colour) {
+            if (bearing === null) return;
+            const radians = bearing * Math.PI / 180;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.sin(radians) * 32, y - Math.cos(radians) * 32);
+            ctx.strokeStyle = colour;
+            ctx.lineWidth = 1.5;
+            ctx.shadowBlur = glowBlur(8);
+            ctx.shadowColor = colour;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        const JET_ICON = [[0,-9],[1.5,-5],[1.5,-1],[6.5,3],[6.5,4],[1.5,2.5],[1.5,6.5],[4,9],[4,10],[0,8.5]];
+        // Keyed by emitter category tag. Half outlines are mirrored; `upright` icons ignore heading.
+        const AIRCRAFT_ICONS = {
+            'LIGHT':      { scale: 0.85, half: [[0,-7],[1.3,-5],[1.3,-2.5],[9,-2.5],[9,0],[1.3,0.5],[0.7,6],[3.5,6.5],[3.5,8],[0,8]], lines: [[0.8,-3.5,-7.5,3.5,-7.5]] },
+            'MED 1':      { scale: 0.95, half: [[0,-9],[1.4,-6],[1.4,-2],[10,-1],[10,1],[1.4,1.5],[1,6],[4.5,7.5],[4.5,9],[0,8.5]], ovals: [[-4.5,-2,1.1,2.4],[4.5,-2,1.1,2.4]] },
+            'MED 2':      { scale: 1, half: JET_ICON },
+            'HI VORTEX':  { scale: 1.1, half: [[0,-11],[1.2,-8],[1.2,-2],[9,4],[9,5.5],[1.2,2.5],[1.2,7.5],[4,10],[4,11],[0,9.5]], ovals: [[-4,0.5,1.1,2],[4,0.5,1.1,2]], lines: [[0.7,-11,8,-6,12],[0.7,11,8,6,12]] },
+            'HEAVY':      { scale: 1.2, half: [[0,-10],[2.3,-7],[2.3,-2.5],[11,3.5],[11,5.5],[2.3,2.5],[2,6.5],[5.5,9.5],[5.5,11],[0,9.5]], ovals: [[-5,0,1.5,2.6],[5,0,1.5,2.6]] },
+            'HI PERF':    { scale: 1, half: [[0,-11],[1.5,-5],[8,5],[8,7],[2,6],[3,9],[0,7.5]] },
+            'HELI':       { scale: 1, ovals: [[0,-2,3,4.5]], lines: [[1.4,0,1,0,10],[1.1,-3,9.5,3,9.5],[0.9,-8,-10,8,6],[0.9,8,-10,-8,6]] },
+            'GLIDER':     { scale: 1, half: [[0,-7],[1,-4],[1,-2],[13,-1],[13,0.3],[1,0.8],[0.5,6.5],[3.5,7],[3.5,8],[0,8]] },
+            'BALLOON':    { scale: 1, upright: true, ovals: [[0,-3,7,7]], lines: [[0.7,-4.5,2,-2,7],[0.7,4.5,2,2,7]], polys: [[[-2.5,7],[2.5,7],[2,10],[-2,10]]] },
+            'PARA':       { scale: 1, upright: true, ovals: [[0,8,1.8,1.8]], lines: [[0.6,-8.5,-2,0,7],[0.6,0,-2,0,7],[0.6,8.5,-2,0,7]], dome: true },
+            'ULTRALIGHT': { scale: 1, half: [[0,-8],[11,6],[0,2]], lines: [[1,0,1,0,7]] },
+            'UAV':        { scale: 1, ovals: [[0,0,2.5,2.5]], lines: [[1.2,-6,-6,6,6],[1.2,6,-6,-6,6]], rings: [[-6,-6],[6,-6],[-6,6],[6,6]] },
+            'SPACE':      { scale: 1, half: [[0,-11],[3,-5],[3,4],[6.5,9],[2,8],[0,8]], flame: [[-2,9],[2,9],[0,13]] },
+            'EMERG VEH':  { scale: 0.9, upright: true, box: true, cutouts: [[[-3.5,-5.5],[3.5,-5.5],[3.5,-3],[-3.5,-3]],[[-1,0],[1,0],[1,6],[-1,6]],[[-3,2],[3,2],[3,4],[-3,4]]] },
+            'SVC VEH':    { scale: 0.9, upright: true, box: true, cutouts: [[[-3.5,-5.5],[3.5,-5.5],[3.5,-3],[-3.5,-3]]] },
+            'OBSTACLE':   { scale: 1, upright: true, polys: [[[0,-9],[8,7],[-8,7]]], cutouts: [[[-0.9,-3.5],[0.9,-3.5],[0.6,2],[-0.6,2]],[[-1,3.5],[1,3.5],[1,5.5],[-1,5.5]]] },
+        };
+        const DEFAULT_AIRCRAFT_ICON = { scale: 1, half: JET_ICON };
+
+        function drawAircraftIcon(ctx, x, y, heading, category) {
+            const icon = (aircraftDisplay.dynamic && AIRCRAFT_ICONS[category]) || DEFAULT_AIRCRAFT_ICON;
+            const scale = ICON_SIZES[aircraftDisplay.size] * (aircraftDisplay.dynamic ? icon.scale : 1);
+            const polygon = points => {
+                ctx.beginPath();
+                points.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+                ctx.closePath();
+                ctx.fill();
+            };
+            const oval = (px, py, rx, ry) => { ctx.beginPath(); ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); };
+
+            ctx.save();
+            ctx.translate(x, y);
+            if (!icon.upright) ctx.rotate((heading * Math.PI) / 180);
+            ctx.scale(scale, scale);
+            ctx.strokeStyle = ctx.fillStyle;
+            if (icon.half) polygon([...icon.half, ...icon.half.slice().reverse().filter(([px]) => px !== 0).map(([px, py]) => [-px, py])]);
+            (icon.polys || []).forEach(polygon);
+            (icon.ovals || []).forEach(o => oval(...o));
+            (icon.lines || []).forEach(([width, x1, y1, x2, y2]) => {
+                ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            });
+            (icon.rings || []).forEach(([px, py]) => { ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.stroke(); });
+            if (icon.dome) { ctx.beginPath(); ctx.ellipse(0, -2, 9, 8, 0, Math.PI, Math.PI * 2); ctx.fill(); }
+            if (icon.box) { ctx.beginPath(); ctx.roundRect(-5, -8, 10, 16, 2); ctx.fill(); }
+            if (icon.flame) { ctx.fillStyle = '#fbbf24'; polygon(icon.flame); }
+            if (icon.cutouts) {
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = '#0b1220';
+                icon.cutouts.forEach(polygon);
+            }
+            ctx.restore();
+        }
+
         let renderHitboxes = []; 
         const trailHistory = Object.create(null);
         let isTrailHydrating = true;
@@ -717,6 +849,9 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
         let mapDataRevision = -1;
         let mapDataRequestInFlight = false;
         const hiddenMapSources = Object.create(null);
+        Object.assign(hiddenMapSources, {
+            ifr_waypoints: true, vfr_waypoints: true, audit_points: true,
+        });
         let waypointScoringByName = {};
         let waypointScoringVersion = 0;
 
@@ -2276,6 +2411,8 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
             {key:'airline',          label:'AIRLINE',         category:'IDENTIFICATION'},
             {key:'squawk',           label:'SQUAWK',          category:'IDENTIFICATION'},
             {key:'air_ground',       label:'AIR/GROUND',      category:'IDENTIFICATION'},
+            {key:'emitter_category', label:'Emitter Category', category:'IDENTIFICATION'},
+            {key:'type_emitter_cat', label:'Type / Emitter Cat', category:'IDENTIFICATION'},
             {key:'alt',              label:'ALTITUDE',        category:'ALTITUDE'},
             {key:'target_alt',       label:'TARGET ALT',      category:'ALTITUDE'},
             {key:'alt_mcp',          label:'ALT MCP',         category:'ALTITUDE'},
@@ -3648,6 +3785,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                             lon: parseFloat(p.lon),
                             alt: p.alt,
                             display_heading: p.display_heading,
+                            display_heading_source: p.display_heading_source,
                             track: p.track,
                             _latency: p._latency || null,
                             _lastPosSeenMs: renderTime,
@@ -3658,6 +3796,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                             ...entityCache[p.icao],
                             alt: p.alt,
                             display_heading: p.display_heading !== undefined ? p.display_heading : entityCache[p.icao].display_heading,
+                            display_heading_source: p.display_heading_source !== undefined ? p.display_heading_source : entityCache[p.icao].display_heading_source,
                             track: p.track !== undefined ? p.track : entityCache[p.icao].track,
                             _latency: p._latency || entityCache[p.icao]._latency || null,
                             // Keep _lastPosSeenMs unchanged to track actual position freshness.
@@ -3748,7 +3887,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                             rCtx.globalAlpha = elementBrightness * (isDimmed ? 0.3 : 1.0);
                             rCtx.strokeStyle = color; rCtx.fillStyle = color; rCtx.lineWidth = 1.5;
                             
-                            if (isSelected && !isDimmed) { rCtx.shadowBlur = 8; rCtx.shadowColor = '#38bdf8'; }
+                            if (isSelected && !isDimmed) { rCtx.shadowBlur = glowBlur(8); rCtx.shadowColor = '#38bdf8'; }
                             
                             // AUDIT and LANDMARK: airport symbol (circle + crosshairs)
                             if (iconType === 'AUDIT' || iconType === 'LANDMARK' || iconType === 'AIRPORT') {
@@ -3801,7 +3940,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                 drawVdl2InspectorHighlight(rCtx, R_CX, R_CY, ppd);
 
                 const centerProj = getCanvasPoint(REF_LAT, REF_LON, R_CX, R_CY, ppd);
-                rCtx.shadowBlur = 10; rCtx.shadowColor = '#f43f5e'; rCtx.fillStyle = '#f43f5e';
+                rCtx.shadowBlur = glowBlur(10); rCtx.shadowColor = '#f43f5e'; rCtx.fillStyle = '#f43f5e';
                 rCtx.beginPath(); rCtx.arc(centerProj.x, centerProj.y, 2.5, 0, Math.PI*2); rCtx.fill(); rCtx.shadowBlur = 0; 
 
                 const activeIcaosList = planes.map(p => p.icao);
@@ -3844,7 +3983,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                         rCtx.beginPath();
                         if (isHovered) {
                             rCtx.strokeStyle = `rgba(${rC}, ${gC}, ${bC}, ${alpha})`;
-                            rCtx.lineWidth = 3; rCtx.shadowBlur = 6; rCtx.shadowColor = `rgba(${rC}, ${gC}, ${bC}, ${alpha})`;
+                            rCtx.lineWidth = 3; rCtx.shadowBlur = glowBlur(6); rCtx.shadowColor = `rgba(${rC}, ${gC}, ${bC}, ${alpha})`;
                         } else {
                             rCtx.strokeStyle = `rgba(${rC}, ${gC}, ${bC}, ${alpha * 0.5})`;
                             rCtx.lineWidth = 1.5; rCtx.shadowBlur = 0;
@@ -3855,7 +3994,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                 });
 
                 rCtx.globalAlpha = elementBrightness;
-                if (adsbLayerVisible) planes.forEach(p => {
+                if (aircraftDisplay.visible || adsbLayerVisible) planes.forEach(p => {
                     const renderPos = getRenderablePos(p);
                     if (renderPos) {
                         const pt = getCanvasPoint(renderPos.lat, renderPos.lon, R_CX, R_CY, ppd);
@@ -3867,43 +4006,24 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                             const isDimmed = ((lockedEntity || secondaryEntity) && !isSelected);
 
                             const hasActiveRa = !!(p.tcas_ra && p.tcas_ra !== '----' && p.tcas_ra !== 'CLEAN');
-                            let baseColor = '#ffcc00';
+                            let baseColor = aircraftDisplay.colour;
                             if (['7500', '7600', '7700'].includes(p.squawk) || hasActiveRa) baseColor = '#ef4444';
                             else if (p.alt === 'GROUND') baseColor = '#f97316';
 
-                            const heading = (p.display_heading && p.display_heading !== '----') ? parseFloat(p.display_heading) : ((p.track && p.track !== '----') ? parseFloat(p.track) : 0);
-                            const gs = (p.speed && p.speed !== '----') ? parseFloat(p.speed) : 0;
+                            const bearing = aircraftBearing(p);
+                            const heading = bearing ?? 0;
 
                             rCtx.globalAlpha = elementBrightness * (isDimmed ? 0.3 : 1.0);
 
-                            if (gs > 10) {
-                                const distNm = gs * (60 / 3600); 
-                                const distDegLat = distNm / 60; 
-                                const distDegLon = distNm / (60 * COS_LAT);
-                                const hdgRad = heading * Math.PI / 180;
-                                
-                                const futureLat = renderPos.lat + (distDegLat * Math.cos(hdgRad));
-                                const futureLon = renderPos.lon + (distDegLon * Math.sin(hdgRad));
-                                const fPt = getCanvasPoint(futureLat, futureLon, R_CX, R_CY, ppd);
-
-                                rCtx.beginPath(); rCtx.moveTo(pt.x, pt.y); rCtx.lineTo(fPt.x, fPt.y);
-                                rCtx.strokeStyle = baseColor + '70'; rCtx.lineWidth = 1.5; rCtx.stroke();
-                            }
+                            if (aircraftDisplay.visible && aircraftDisplay.feeler) drawAircraftFeeler(rCtx, pt.x, pt.y, bearing, baseColor);
 
                             rCtx.fillStyle = baseColor; 
                             if (p.is_coasting) rCtx.fillStyle = baseColor + '50';
-                            else if (!isDimmed) { rCtx.shadowBlur = 8; rCtx.shadowColor = baseColor; }
+                            else if (!isDimmed) { rCtx.shadowBlur = glowBlur(8); rCtx.shadowColor = baseColor; }
                             if (renderPos.stalePos) rCtx.fillStyle = baseColor + '90';
                             
-                            rCtx.save();
-                            rCtx.translate(pt.x, pt.y); rCtx.rotate((heading * Math.PI) / 180);
-                            rCtx.beginPath();
-                            rCtx.moveTo(0, -9); rCtx.lineTo(1.5, -5); rCtx.lineTo(1.5, -1); rCtx.lineTo(6.5, 3);    
-                            rCtx.lineTo(6.5, 4); rCtx.lineTo(1.5, 2.5); rCtx.lineTo(1.5, 6.5); rCtx.lineTo(4, 9);      
-                            rCtx.lineTo(4, 10); rCtx.lineTo(0, 8.5); rCtx.lineTo(-4, 10); rCtx.lineTo(-4, 9);
-                            rCtx.lineTo(-1.5, 6.5); rCtx.lineTo(-1.5, 2.5); rCtx.lineTo(-6.5, 4); rCtx.lineTo(-6.5, 3);
-                            rCtx.lineTo(-1.5, -1); rCtx.lineTo(-1.5, -5); rCtx.closePath();
-                            rCtx.fill(); rCtx.restore(); rCtx.shadowBlur = 0; rCtx.globalAlpha = elementBrightness;
+                            if (aircraftDisplay.visible) drawAircraftIcon(rCtx, pt.x, pt.y, heading, p.emitter_category);
+                            rCtx.shadowBlur = 0; rCtx.globalAlpha = elementBrightness;
 
                             
                             let vRateSym = '≈';
@@ -3916,7 +4036,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                             const lblCall = (p.callsign && p.callsign !== '----') ? p.callsign : '----';
                             const lblSqk = (p.squawk && p.squawk !== '----') ? p.squawk : '----';
                             const lblAlt = (p.alt !== '----' && p.alt !== undefined) ? (typeof p.alt === 'number' ? `${p.alt.toLocaleString()} ft ${vRateSym}` : `${p.alt} ${vRateSym}`) : `---- ${vRateSym}`;
-                            const strHdg = (p.display_heading && p.display_heading !== '----') ? Math.round(p.display_heading) + '°' : ((p.track && p.track !== '----') ? Math.round(p.track) + '°' : '----');
+                            const strHdg = bearing !== null ? Math.round(bearing) + '°' : '----';
                             const strSpd = (p.speed && p.speed !== '----') ? p.speed + ' kt' : '----';
                             
                             const tagFieldRenderers = {
@@ -3925,6 +4045,9 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                                 'airline': () => (p.airline && p.airline !== '----') ? p.airline : '----',
                                 'squawk': () => (p.squawk && p.squawk !== '----') ? p.squawk : '----',
                                 'air_ground': () => (p.air_ground && p.air_ground !== '----') ? p.air_ground : '----',
+                                'emitter_category': () => p.emitter_category || '----',
+                                // No aircraft type source yet, so the type half shows ----
+                                'type_emitter_cat': () => `${p.aircraft_type || '----'} ${p.emitter_category || '----'}`,
                                 'alt': () => lblAlt,
                                 'target_alt': () => (p.target_alt && p.target_alt !== '----') ? p.target_alt : '----',
                                 'alt_mcp': () => (p.alt_mcp && p.alt_mcp !== '----') ? p.alt_mcp : '----',
@@ -4192,10 +4315,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
                     const getEntityHeading = (entity) => {
                         if (!entity) return 0;
                         if (entity._isWaypoint || entity._isLineEndpoint) return 0;
-                        const p = entity;
-                        if (p.display_heading && p.display_heading !== '----') return parseFloat(p.display_heading);
-                        if (p.track && p.track !== '----') return parseFloat(p.track);
-                        return 0;
+                        return aircraftBearing(entity) ?? 0;
                     };
                     const startHdg = getEntityHeading(startEntity);
                     const endHdg = getEntityHeading(endEntity);
@@ -4415,7 +4535,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
             
             requestAnimationFrame(pulse);
         }
-        pulse();
+        requestAnimationFrame(pulse);
 
         // --- Tag Configurator UI (Phase 8) ---
         document.addEventListener('keydown', (e) => {
@@ -4846,7 +4966,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
             ctx.lineWidth = isActive ? 2.5 : 1.5;
             ctx.setLineDash([6, 4]);
             if (isActive) {
-                ctx.shadowBlur = 12;
+                ctx.shadowBlur = glowBlur(12);
                 ctx.shadowColor = colour;
             }
             ctx.stroke();
@@ -4896,6 +5016,7 @@ SYD  --:--:-- --------</pre><span id="vdl2-adsb-match">ADS-B MATCH</span></div>
             hud.style.display = 'block';
         }
 
+        if (leafMap) toggleMap();
     </script>
 </body>
 </html>

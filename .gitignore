@@ -1,4 +1,5 @@
 __pycache__/
+DARTS/*.db
 *.pyc
 *.pyo
 DARTS/*.db-wal

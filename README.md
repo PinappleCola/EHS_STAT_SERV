@@ -10,6 +10,11 @@ Runs on **Raspberry Pi 5** and **Windows 10/11** (Python 3.8+).
 
 ## Requirements
 
+Daily telemetry, audit and console databases are created automatically at
+03:00 Australia/Sydney, with restart recovery and separate permanent settings.
+See [ULTRA database storage](DARTS/DATABASES.md) for filenames, schemas,
+legacy-file handling and the limits of the durability guarantee.
+
 - Python 3.8 or later
 - An [ADSBee 1090](https://adsbee.io) receiver connected via USB
 

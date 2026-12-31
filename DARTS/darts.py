@@ -20,7 +20,7 @@ import websockets
 import binascii
 import hashlib
 import sqlite3
-import queue
+import sys
 import re
 import os
 import http.server
@@ -29,6 +29,10 @@ import tempfile
 import ipaddress
 import subprocess
 from urllib.parse import urlparse, parse_qs
+try:
+    from daily_storage import DailyStore, ConsoleRecorder, observation, number as storage_number, text as storage_text
+except ImportError:
+    from DARTS.daily_storage import DailyStore, ConsoleRecorder, observation, number as storage_number, text as storage_text
 try:
     from vdl2_feed import Vdl2JsonFeed
 except ImportError:
@@ -272,7 +276,7 @@ DEFAULT_TRAIL_CONFIG = {
         "db_path": "data/trails.db",
         "retention_hours": 26.0,
         "sample_interval_seconds": 1.0,
-        "flush_interval_seconds": 5.0,
+        "flush_interval_seconds": 1.0,
         "prune_interval_seconds": 3600.0,
         "batch_size": 500,
     },
@@ -1008,6 +1012,7 @@ FIELD_REGISTRY = [
     {"key": "airline",          "label": "AIRLINE",        "type": "text",   "unit": None,   "category": "IDENTIFICATION", "sortable": True,  "defaultVisible": True,  "source": "DB Lookup"},
     {"key": "squawk",           "label": "SQUAWK",         "type": "text",   "unit": None,   "category": "IDENTIFICATION", "sortable": True,  "defaultVisible": True,  "source": "DF11 / DF21"},
     {"key": "air_ground",       "label": "AIR/GROUND",     "type": "text",   "unit": None,   "category": "IDENTIFICATION", "sortable": True,  "defaultVisible": False, "source": "DF17 TC / Mode S"},
+    {"key": "emitter_category", "label": "Emitter Category", "type": "text", "unit": None,   "category": "IDENTIFICATION", "sortable": True,  "defaultVisible": False, "source": "DF17 TC:1-4"},
     # --- Altitude ---
     {"key": "alt",              "label": "ALTITUDE",       "type": "number", "unit": "ft",   "category": "ALTITUDE",       "sortable": True,  "defaultVisible": True,  "source": "DF17 / DF20"},
     {"key": "target_alt",       "label": "TARGET ALT",     "type": "text",   "unit": "ft",   "category": "ALTITUDE",       "sortable": False, "defaultVisible": True,  "source": "BDS 4,0"},
@@ -1921,6 +1926,11 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
             # Returns the default config structure; user preferences are stored client-side
             default_cols = [f["key"] for f in FIELD_REGISTRY if f["defaultVisible"]]
             self._send_json({"columns": default_cols, "sortKey": None, "sortDir": "asc"})
+        elif path == "/api/storage-status":
+            if DAILY_STORE is None:
+                self._send_json({"error": "Daily storage is not initialized"}, status=503)
+            else:
+                self._send_json(DAILY_STORE.status())
         elif path == "/api/audit-config":
             with audit_config_lock:
                 cfg = dict(audit_config_cache)
@@ -2290,11 +2300,18 @@ class DARTSAPIHandler(http.server.BaseHTTPRequestHandler):
 
 def run_http_server():
     """Run the DARTS HTTP API server bound to localhost only (security: no LAN exposure)."""
+    global HTTP_SERVER
     try:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), DARTSAPIHandler)
-        server.serve_forever()
+        HTTP_SERVER = http.server.ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), DARTSAPIHandler)
+        HTTP_SERVER.timeout = 0.5
+        while not APP_STOP.is_set():
+            HTTP_SERVER.handle_request()
     except OSError as e:
         print(f"{ANSI.RED}[DARTS] HTTP API server failed to start on port {HTTP_PORT}: {e}{ANSI.RESET}")
+    finally:
+        if HTTP_SERVER is not None:
+            HTTP_SERVER.server_close()
+            HTTP_SERVER = None
 
 # --- Bare-Metal ICAO 6-Bit Alphabet ---
 ICAO_ALPHABET = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ#####_###############0123456789######"
@@ -2310,8 +2327,20 @@ def decode_baudot_string(mb_bin):
     except Exception:
         return None
 
+# Keyed by (type code, CA). CA 0 and reserved codes are deliberately absent.
+EMITTER_CATEGORY_TAGS = {
+    (4, 1): "LIGHT", (4, 2): "MED 1", (4, 3): "MED 2", (4, 4): "HI VORTEX",
+    (4, 5): "HEAVY", (4, 6): "HI PERF", (4, 7): "HELI",
+    (3, 1): "GLIDER", (3, 2): "BALLOON", (3, 3): "PARA", (3, 4): "ULTRALIGHT",
+    (3, 6): "UAV", (3, 7): "SPACE",
+    (2, 1): "EMERG VEH", (2, 2): "SVC VEH", (2, 3): "OBSTACLE",
+}
+
+def decode_emitter_category(tc, ca):
+    return EMITTER_CATEGORY_TAGS.get((tc, ca), "----")
+
 def get_iso_time():
-    return datetime.datetime.now().isoformat(timespec='milliseconds')
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
 
 def get_ui_time():
     return datetime.datetime.now().strftime('%H:%M:%S')
@@ -2924,27 +2953,10 @@ state_lock = threading.Lock()
 cpr_position_cache = {}
 cpr_position_lock = threading.Lock()
 pipeline = PipeDecoder()
-log_queue = queue.Queue()
-LOG_QUEUE_WARN_THRESHOLD = 50000
-LOG_QUEUE_WARN_INTERVAL = 5.0
-TELEMETRY_EXCLUDED_FIELDS = {
-    "sys_mode", "ias_mach", "track_info", "latlon", "meteo",
-    "latest_sys_log", "latest_intent", "latest_db_log",
-    "last_seen", "last_msg_time", "ident_time",
-    "first_seen_time", "age", "first_seen", "display_heading", "display_heading_source",
-    # BDS 4,8 VHF fields: kept live (WebSocket/state) and selectable, but not persisted to TELEMETRY.db
-    # (no standardised Mode S register carries tuned VHF COM frequency; snapping logic can make noise look valid)
-    "vhf1_freq_mhz", "vhf2_freq_mhz", "vhf3_freq_mhz",
-    "vhf1_audio", "vhf2_audio", "vhf3_audio", "vhf_guard_audio",
-}
-TELEMETRY_FIELDS = {
-    field["key"] for field in FIELD_REGISTRY
-    if field.get("type") != "virtual" and field["key"] not in TELEMETRY_EXCLUDED_FIELDS
-}
-telemetry_last_logged = {}
-log_queue_warn_state = {"depth": 0, "telemetry_drop": 0}
-telemetry_drop_count = 0
-log_queue_warn_lock = threading.Lock()
+DAILY_STORE = None
+APP_STOP = threading.Event()
+HTTP_SERVER = None
+ledger_count = 0
 WAYPOINT_SCORING_JITTER_EPSILON_NM = 0.03
 WAYPOINT_SCORING_EVENT_DEDUPE_S = 3.0
 WAYPOINT_SCORING_DECAY_SYNC_S = 300.0
@@ -3159,153 +3171,41 @@ def run_rx_console_command(label, command, timeout_s=1.2):
     }
 
 
-def emit_throttled_warning(key, message):
-    now = time.time()
-    should_emit = False
-    with log_queue_warn_lock:
-        last_emit = log_queue_warn_state.get(key, 0)
-        if now - last_emit >= LOG_QUEUE_WARN_INTERVAL:
-            log_queue_warn_state[key] = now
-            should_emit = True
-    if should_emit:
-        print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.YELLOW}WARNING: {message}{ANSI.RESET}")
-
-
-def serialize_telemetry_value(value):
-    if isinstance(value, (dict, list, tuple)):
-        try:
-            return json.dumps(value, sort_keys=True)
-        except (TypeError, ValueError):
-            return str(value)
-    return str(value)
-
-
-def queue_db_write(item, allow_drop=False):
-    global telemetry_drop_count
-    try:
-        depth = log_queue.qsize()
-    except NotImplementedError:
-        depth = 0
-
-    if depth > LOG_QUEUE_WARN_THRESHOLD:
-        emit_throttled_warning("depth", f"DB write queue depth {depth} exceeds {LOG_QUEUE_WARN_THRESHOLD}. Archivist lagging.")
-        if allow_drop:
-            with log_queue_warn_lock:
-                telemetry_drop_count += 1
-                dropped = telemetry_drop_count
-            emit_throttled_warning("telemetry_drop", f"Dropping telemetry deltas while queue remains above {LOG_QUEUE_WARN_THRESHOLD}. Total dropped: {dropped}.")
-            return False
-
-    log_queue.put_nowait(item)
+def submit_storage_event(kind, ts_ms, payload):
+    if DAILY_STORE is None:
+        logging.warning("Daily storage is not initialized; cannot record %s", kind)
+        return False
+    DAILY_STORE.submit(kind, ts_ms, payload)
     return True
 
 
-def queue_telemetry_delta(ts, icao, field, value):
-    if field.startswith("_") or field not in TELEMETRY_FIELDS:
-        return False
-    return queue_db_write(("TELEMETRY", ts, icao, field, serialize_telemetry_value(value)), allow_drop=True)
+def queue_sighting(ts, event, icao, callsign, airline, lat, lon):
+    timestamp = datetime.datetime.fromisoformat(ts)
+    if timestamp.tzinfo is None:
+        raise ValueError("Sighting timestamps must include a UTC offset")
+    return submit_storage_event("sighting", int(timestamp.timestamp() * 1000), {
+        "event": event, "icao": icao, "callsign": storage_text(callsign), "airline": storage_text(airline),
+        "lat": storage_number(lat), "lon": storage_number(lon),
+    })
+
+
+def queue_registry(icao, callsign, airline, lat, lon, total_spots):
+    return submit_storage_event("registry", int(time.time() * 1000), {
+        "icao": icao, "callsign": storage_text(callsign), "airline": storage_text(airline),
+        "lat": storage_number(lat), "lon": storage_number(lon), "total_spots": total_spots,
+    })
 
 def queue_waypoint_scoring_event(event_row):
-    queued = queue_db_write(("WAYPOINT_SCORING", *event_row), allow_drop=False)
+    ts, name, perimeter, points, icao, callsign, altitude, heading, tas, key = event_row
+    queued = submit_storage_event("score", int(datetime.datetime.fromisoformat(ts).timestamp() * 1000), {
+        "point_name": name, "perimeter": perimeter, "total_points": points, "icao": icao,
+        "callsign": callsign, "altitude_ft": storage_number(altitude), "heading_deg_mag": storage_number(heading),
+        "tas_kt": storage_number(tas), "waypoint_key": key,
+    })
     if queued:
         with waypoint_scoring_metrics_lock:
             waypoint_scoring_metrics["queued_events_total"] = waypoint_scoring_metrics.get("queued_events_total", 0) + 1
     return queued
-
-# --- DB Engine & Live Metrics ---
-DB_PATH = os.path.join(BASE_DIR, "TELEMETRY.db")
-db_conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-db_cursor = db_conn.cursor()
-db_lock = threading.Lock()
-ledger_count = 0 
-
-with db_lock:
-    db_cursor.execute("PRAGMA journal_mode=WAL;")
-    db_cursor.execute("PRAGMA synchronous=NORMAL;")
-    db_cursor.execute('''CREATE TABLE IF NOT EXISTS aircraft_registry
-                         (icao TEXT PRIMARY KEY, latest_callsign TEXT, airline TEXT, last_lat TEXT, last_lon TEXT, total_spots INTEGER)''')
-    
-    db_cursor.execute('''CREATE TABLE IF NOT EXISTS flight_ledger
-                         (timestamp TEXT, event TEXT, icao TEXT, callsign TEXT, airline_or_data TEXT, lat TEXT, lon TEXT)''')
-
-    db_cursor.execute('''CREATE TABLE IF NOT EXISTS telemetry
-                         (ts REAL, icao TEXT, field TEXT, value TEXT, PRIMARY KEY (icao, field, ts))''')
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_tel_field_val ON telemetry(field, value)")
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_tel_ts ON telemetry(ts)")
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_tel_icao ON telemetry(icao)")
-    db_cursor.execute('''CREATE TABLE IF NOT EXISTS WAYPOINT_SCORING
-                         (id INTEGER PRIMARY KEY AUTOINCREMENT,
-                          TIME TEXT,
-                          WAYPOINT_NAME TEXT,
-                          OUTER_OR_INNER TEXT,
-                          WAYPOINT_TOTAL_POINTS REAL,
-                          SCORING_ICAO TEXT,
-                          SCORING_CALLSIGN TEXT,
-                          ALT TEXT,
-                          HEADING TEXT,
-                          TAS TEXT)''')
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_waypoint_scoring_time ON WAYPOINT_SCORING(TIME)")
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_waypoint_scoring_waypoint ON WAYPOINT_SCORING(WAYPOINT_NAME)")
-    db_cursor.execute("CREATE INDEX IF NOT EXISTS idx_waypoint_scoring_icao ON WAYPOINT_SCORING(SCORING_ICAO)")
-    
-    try:
-        db_cursor.execute("SELECT COUNT(*) FROM flight_ledger")
-        ledger_count = db_cursor.fetchone()[0]
-    except Exception:
-        pass
-    db_conn.commit()
-
-# ==========================================
-# --- AUDIT DATABASE (separate AUDIT.db) ---
-# ==========================================
-AUDIT_DB_PATH = os.path.join(BASE_DIR, "AUDIT.db")
-audit_db_conn = sqlite3.connect(AUDIT_DB_PATH, check_same_thread=False)
-audit_db_lock = threading.Lock()
-
-with audit_db_lock:
-    _c = audit_db_conn.cursor()
-    _c.execute("PRAGMA journal_mode=WAL;")
-    _c.execute("PRAGMA synchronous=NORMAL;")
-    _c.execute('''CREATE TABLE IF NOT EXISTS audit_config
-                               (point_name TEXT PRIMARY KEY,
-                                outer_radius_nm REAL DEFAULT 0.3,
-                                inner_radius_nm REAL DEFAULT 0.1,
-                                colour_r INTEGER DEFAULT 255,
-                                colour_g INTEGER DEFAULT 165,
-                                colour_b INTEGER DEFAULT 0)''')
-    if audit_db_conn.execute("PRAGMA user_version").fetchone()[0] < 1:
-        _c.execute("UPDATE audit_config SET outer_radius_nm = 0.3, inner_radius_nm = 0.1")
-        audit_db_conn.execute("PRAGMA user_version = 1")
-        audit_db_conn.commit()
-    # Audit crossing log — snapshot of aircraft data when crossing a boundary
-    _c.execute('''CREATE TABLE IF NOT EXISTS audit_crossings
-                               (id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                timestamp TEXT,
-                                point_name TEXT,
-                                perimeter TEXT,
-                                icao TEXT,
-                                callsign TEXT,
-                                airline TEXT,
-                                squawk TEXT,
-                                lat REAL,
-                                lon REAL,
-                                alt TEXT,
-                                speed TEXT,
-                                heading TEXT,
-                                track TEXT,
-                                vert_rate TEXT,
-                                ias TEXT,
-                                mach TEXT,
-                                tas TEXT,
-                                baro TEXT,
-                                tcas_ra TEXT,
-                                roll TEXT,
-                                wind TEXT,
-                                sat TEXT)''')
-    _c.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_crossings(timestamp)")
-    _c.execute("CREATE INDEX IF NOT EXISTS idx_audit_icao ON audit_crossings(icao)")
-    _c.execute("CREATE INDEX IF NOT EXISTS idx_audit_point ON audit_crossings(point_name)")
-    audit_db_conn.commit()
 
 # ==========================================
 # --- TRAIL DATABASE (separate trails.db) ---
@@ -3328,7 +3228,7 @@ def get_trail_db_path():
 
 
 def init_trail_store():
-    global trail_db_conn, export3d_store
+    global trail_db_conn, export3d_store, auto_export_pending_from_ms
     trail_db_path = get_trail_db_path()
     trail_db_dir = os.path.dirname(trail_db_path)
     if trail_db_dir:
@@ -3337,7 +3237,7 @@ def init_trail_store():
     with trail_db_lock:
         c = trail_db_conn.cursor()
         c.execute("PRAGMA journal_mode=WAL;")
-        c.execute("PRAGMA synchronous=NORMAL;")
+        c.execute("PRAGMA synchronous=FULL;")
         c.execute('''CREATE TABLE IF NOT EXISTS trail_points
                      (id INTEGER PRIMARY KEY AUTOINCREMENT,
                       icao TEXT NOT NULL,
@@ -3372,7 +3272,17 @@ def init_trail_store():
         c.execute("CREATE INDEX IF NOT EXISTS idx_trail_points_marker ON trail_points(marker_type)")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_trail_points_event_key ON trail_points(event_key)")
         trail_db_conn.commit()
-    export3d_store = Export3DStore(trail_db_path, BASE_DIR)
+    export_db_path = str(DAILY_STORE.directory / "state.db") if DAILY_STORE is not None else trail_db_path
+    export3d_store = Export3DStore(export_db_path, BASE_DIR)
+    if DAILY_STORE is not None and RUNTIME_CONFIG["3DGEO_AUTO_EXPORT_ENABLE"]:
+        daily_time = RUNTIME_CONFIG["3DGEO_AUTO_EXPORT_DAILY_TIME"]
+        next_run = next_scheduled_run(datetime.datetime.now(datetime.timezone.utc), daily_time)
+        initial_from_ms = int(previous_scheduled_run(next_run, daily_time).timestamp() * 1000)
+        saved_from_ms = DAILY_STORE.get_setting("auto_export_from_ms")
+        if saved_from_ms is None:
+            DAILY_STORE.set_setting("auto_export_from_ms", initial_from_ms)
+            saved_from_ms = initial_from_ms
+        auto_export_pending_from_ms = saved_from_ms
 
 
 def persist_trail_records(records):
@@ -3861,23 +3771,33 @@ def run_auto_export_loop():
     global auto_export_pending_from_ms
     daily_time = RUNTIME_CONFIG["3DGEO_AUTO_EXPORT_DAILY_TIME"]
     next_run = next_scheduled_run(datetime.datetime.now(datetime.timezone.utc), daily_time)
-    auto_export_pending_from_ms = int(previous_scheduled_run(next_run, daily_time).timestamp() * 1000)
+    if auto_export_pending_from_ms is None:
+        auto_export_pending_from_ms = int(previous_scheduled_run(next_run, daily_time).timestamp() * 1000)
 
     def export_window(start, end):
         global auto_export_pending_from_ms
-        try:
-            return export_trails_3d(start, end, is_auto=True)
-        finally:
-            auto_export_pending_from_ms = end
+        while not APP_STOP.is_set():
+            try:
+                result = export_trails_3d(auto_export_pending_from_ms, end, is_auto=True)
+                if DAILY_STORE is not None:
+                    DAILY_STORE.set_setting("auto_export_from_ms", end)
+                auto_export_pending_from_ms = end
+                return result
+            except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+                logging.error("Daily 3D export failed; retaining its window for retry: %s", exc)
+                APP_STOP.wait(30)
 
-    run_daily_exports(export_window, daily_time)
+    completed_boundary_ms = int(previous_scheduled_run(next_run, daily_time).timestamp() * 1000)
+    if auto_export_pending_from_ms < completed_boundary_ms:
+        export_window(auto_export_pending_from_ms, completed_boundary_ms)
+    run_daily_exports(export_window, daily_time, stop_event=APP_STOP)
 
 
 def run_trail_recorder_loop():
     pending_records = trail_pending_records
     last_flush_at = time.time()
     last_prune_at = 0.0
-    while True:
+    while not APP_STOP.is_set():
         cycle_started = time.time()
         trail_cfg = get_trail_config_snapshot()
         try:
@@ -3901,48 +3821,22 @@ def run_trail_recorder_loop():
                     prune_trail_records(now_ms)
                     last_prune_at = cycle_started
         except Exception as exc:
-            max_buffer = max(1, int(trail_cfg["persistence"]["batch_size"])) * 4
-            with trail_record_buffer_lock:
-                if len(pending_records) > max_buffer:
-                    del pending_records[:-max_buffer]
             print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}[TRAIL] Recorder error: {exc}{ANSI.RESET}")
 
         sleep_for = max(0.05, trail_cfg["persistence"]["sample_interval_seconds"] - (time.time() - cycle_started))
-        time.sleep(sleep_for)
+        APP_STOP.wait(sleep_for)
 
-# In-memory audit config cache — loaded from AUDIT.db, updated via API
+# In-memory audit config cache — persisted permanently in state.db.
 audit_config_cache = {}
 audit_config_lock = threading.Lock()
 
 def load_audit_config():
     global audit_config_cache
-    with audit_db_lock:
-        c = audit_db_conn.cursor()
-        c.execute("SELECT point_name, outer_radius_nm, inner_radius_nm, colour_r, colour_g, colour_b FROM audit_config")
-        rows = c.fetchall()
-    cache = {}
-    for row in rows:
-        cache[row[0]] = {
-            "outer_radius_nm": row[1],
-            "inner_radius_nm": row[2],
-            "colour_r": row[3],
-            "colour_g": row[4],
-            "colour_b": row[5],
-        }
     with audit_config_lock:
-        audit_config_cache = cache
+        audit_config_cache = DAILY_STORE.audit_config()
 
 def save_audit_point_config(point_name, outer_nm, inner_nm, r, g, b):
-    with audit_db_lock:
-        c = audit_db_conn.cursor()
-        c.execute(
-            "INSERT INTO audit_config (point_name, outer_radius_nm, inner_radius_nm, colour_r, colour_g, colour_b) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(point_name) DO UPDATE SET "
-            "outer_radius_nm=excluded.outer_radius_nm, inner_radius_nm=excluded.inner_radius_nm, "
-            "colour_r=excluded.colour_r, colour_g=excluded.colour_g, colour_b=excluded.colour_b",
-            (point_name, outer_nm, inner_nm, r, g, b)
-        )
-        audit_db_conn.commit()
+    DAILY_STORE.save_audit_config(point_name, outer_nm, inner_nm, r, g, b)
     with audit_config_lock:
         audit_config_cache[point_name] = {
             "outer_radius_nm": outer_nm,
@@ -3953,35 +3847,12 @@ def save_audit_point_config(point_name, outer_nm, inner_nm, r, g, b):
         }
 
 def log_audit_crossing(point_name, perimeter, aircraft_data):
-    ts = get_iso_time()
-    with audit_db_lock:
-        c = audit_db_conn.cursor()
-        c.execute(
-            "INSERT INTO audit_crossings (timestamp, point_name, perimeter, icao, callsign, airline, squawk, "
-            "lat, lon, alt, speed, heading, track, vert_rate, ias, mach, tas, baro, tcas_ra, roll, wind, sat) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (ts, point_name, perimeter,
-             str(aircraft_data.get("icao", "----")),
-             str(aircraft_data.get("callsign", "----")),
-             str(aircraft_data.get("airline", "----")),
-             str(aircraft_data.get("squawk", "----")),
-             aircraft_data.get("lat") if aircraft_data.get("lat") != "----" else None,
-             aircraft_data.get("lon") if aircraft_data.get("lon") != "----" else None,
-             str(aircraft_data.get("alt", "----")),
-             str(aircraft_data.get("speed", "----")),
-             str(aircraft_data.get("heading", "----")),
-             str(aircraft_data.get("track", "----")),
-             str(aircraft_data.get("vert_rate", "----")),
-             str(aircraft_data.get("ias", "----")),
-             str(aircraft_data.get("mach", "----")),
-             str(aircraft_data.get("tas", "----")),
-             str(aircraft_data.get("baro", "----")),
-             str(aircraft_data.get("tcas_ra", "----")),
-             str(aircraft_data.get("roll", "----")),
-             str(aircraft_data.get("wind", "----")),
-             str(aircraft_data.get("sat", "----")))
-        )
-        audit_db_conn.commit()
+    points = {point["name"]: point for point in get_audit_points()}
+    if point_name not in points:
+        raise ValueError(f"Cannot log crossing for unknown audit point: {point_name}")
+    payload = observation(aircraft_data)
+    payload.update(point_name=point_name, perimeter=perimeter, point=points[point_name])
+    return submit_storage_event("audit", int(time.time() * 1000), payload)
 
 # Track which aircraft are currently inside each audit zone to detect crossings
 # Key: (point_name, perimeter) -> set of ICAOs
@@ -4051,7 +3922,6 @@ def set_aircraft_hazard_source(icao, source_key, hazard_value):
         merged_hazard = merge_hazard_values(aircraft.get("_hazard_bds44"), aircraft.get("_hazard_bds45"))
         if aircraft.get("hazard") != merged_hazard:
             aircraft["hazard"] = merged_hazard
-            queue_telemetry_delta(time.time(), icao, "hazard", merged_hazard)
             current_state = {
                 "tcas_ra": aircraft.get("tcas_ra"),
                 "hazard": aircraft.get("hazard"),
@@ -4279,8 +4149,7 @@ def _record_waypoint_scoring_award(waypoint, perimeter, aircraft_data, now_ts):
 
 def run_waypoint_scoring_monitor():
     global waypoint_scoring_last_decay_sync
-    while True:
-        time.sleep(1)
+    while not APP_STOP.wait(1):
         cycle_start = time.perf_counter()
         crossings_this_cycle = 0
         try:
@@ -4371,8 +4240,7 @@ def run_waypoint_scoring_monitor():
 
 def run_audit_monitor():
     """Background thread that checks aircraft positions against audit circles."""
-    while True:
-        time.sleep(1)
+    while not APP_STOP.wait(1):
         try:
             audit_points = get_audit_points()
             if not audit_points:
@@ -4429,79 +4297,33 @@ def run_audit_monitor():
 
 def load_historical_state():
     global historical_state
-    iso_time = get_iso_time()
-    try:
-        with db_lock:
-            db_cursor.execute("SELECT icao, total_spots, latest_callsign, airline, last_lat, last_lon FROM aircraft_registry")
-            rows = db_cursor.fetchall()
-            for row in rows:
-                historical_state[row[0]] = {
-                    "total_spots": row[1], 
-                    "latest_callsign": row[2], 
-                    "airline": row[3],
-                    "last_lat": row[4] if len(row) > 4 else "----",
-                    "last_lon": row[5] if len(row) > 5 else "----"
-                }
-    except Exception as e:
-        print(f"{ANSI.DIM}[{iso_time}]{ANSI.RESET} {ANSI.RED}Error loading historical registry: {e}{ANSI.RESET}")
+    historical_state = DAILY_STORE.historical_state()
 
 
-def archivist_loop():
+def sample_daily_telemetry():
+    now_ms = int(time.time() * 1000)
+    with state_lock:
+        snapshot = [data.copy() for data in aircraft_state.values()
+                    if not data.get("farewell_sent") and now_ms - int(data.get("last_seen", 0) * 1000) <= 60000]
+    DAILY_STORE.sample(snapshot, now_ms)
+
+
+def daily_storage_loop(error_stream):
     global ledger_count
-    while True:
-        time.sleep(5)
-        ledger_batch, reg_updates, reg_inserts, telemetry_pending, waypoint_scoring_pending = [], [], [], [], []
-        
-        while not log_queue.empty():
-            try:
-                item = log_queue.get_nowait()
-                if item[0] == "LEDGER": 
-                    if len(item) == 8:
-                        ledger_batch.append(item[1:]) 
-                    else:
-                        ledger_batch.append((item[1], item[2], item[3], item[4], item[5], "----", "----"))
-                elif item[0] == "REGISTRY_UPDATE": 
-                    reg_updates.append((item[2], item[3], item[4], item[5], item[6], item[1])) 
-                elif item[0] == "REGISTRY_INSERT": 
-                    reg_inserts.append((item[1], item[2], item[3], item[4], item[5], item[6])) 
-                elif item[0] == "TELEMETRY":
-                    telemetry_pending.append(item[1:])
-                elif item[0] == "WAYPOINT_SCORING":
-                    waypoint_scoring_pending.append(item[1:])
-            except queue.Empty: break
-                
-        if ledger_batch or reg_updates or reg_inserts or telemetry_pending or waypoint_scoring_pending:
-            try:
-                telemetry_batch = []
-                telemetry_updates = {}
-                for ts, icao, field, value in telemetry_pending:
-                    cache_key = (icao, field)
-                    current_value = telemetry_updates.get(cache_key, telemetry_last_logged.get(cache_key))
-                    if current_value != value:
-                        telemetry_batch.append((ts, icao, field, value))
-                        telemetry_updates[cache_key] = value
-
-                with db_lock:
-                    if ledger_batch: 
-                        db_cursor.executemany("INSERT INTO flight_ledger (timestamp, event, icao, callsign, airline_or_data, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?)", ledger_batch)
-                        ledger_count += len(ledger_batch)
-                    if reg_inserts: db_cursor.executemany("INSERT INTO aircraft_registry (icao, latest_callsign, airline, last_lat, last_lon, total_spots) VALUES (?, ?, ?, ?, ?, ?)", reg_inserts)
-                    if reg_updates: db_cursor.executemany("UPDATE aircraft_registry SET latest_callsign=?, airline=?, last_lat=?, last_lon=?, total_spots=? WHERE icao=?", reg_updates)
-                    if telemetry_batch: db_cursor.executemany("INSERT INTO telemetry (ts, icao, field, value) VALUES (?, ?, ?, ?)", telemetry_batch)
-                    if waypoint_scoring_pending:
-                        db_cursor.execute("PRAGMA table_info(WAYPOINT_SCORING)")
-                        waypoint_scoring_columns = {row[1] for row in db_cursor.fetchall()}
-                        if "WAYPOINT_KEY" not in waypoint_scoring_columns:
-                            db_cursor.execute("ALTER TABLE WAYPOINT_SCORING ADD COLUMN WAYPOINT_KEY TEXT")
-                        db_cursor.executemany(
-                            "INSERT INTO WAYPOINT_SCORING (TIME, WAYPOINT_NAME, OUTER_OR_INNER, WAYPOINT_TOTAL_POINTS, SCORING_ICAO, SCORING_CALLSIGN, ALT, HEADING, TAS, WAYPOINT_KEY) "
-                            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                            waypoint_scoring_pending
-                        )
-                    db_conn.commit()
-                    telemetry_last_logged.update(telemetry_updates)
-            except Exception as e:
-                print(f"{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Archivist DB write failed: {e}{ANSI.RESET}")
+    last_warning = 0.0
+    while not APP_STOP.is_set():
+        cycle_started = time.monotonic()
+        try:
+            sample_daily_telemetry()
+            DAILY_STORE.flush()
+            ledger_count = DAILY_STORE.status()["sightings"]
+        except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+            if time.monotonic() - last_warning >= 5:
+                # Don't feed storage failures back into the console recorder.
+                error_stream.write(f"[STORAGE ERROR] Writes retained for retry: {exc}\n")
+                error_stream.flush()
+                last_warning = time.monotonic()
+        APP_STOP.wait(max(0.05, 1 - (time.monotonic() - cycle_started)))
 
 
 def handle_entry_gate(icao):
@@ -4530,8 +4352,8 @@ def handle_entry_gate(icao):
         console_log = f"{ANSI.DIM}[{iso_time}]{ANSI.RESET} {ANSI.CYAN}{event_pad}{ANSI.RESET} {ANSI.DIM}{count_pad}{ANSI.RESET} {ANSI.YELLOW}{icao}{ANSI.RESET}  {ANSI.CYAN}{cs_pad}{ANSI.RESET}  {ANSI.CYAN}{cached_airline}{ANSI.RESET} {ANSI.DIM}{pos_str}{ANSI.RESET}"
         print(console_log)
         
-        queue_db_write(("LEDGER", iso_time, "SIGHT", icao, cached_callsign, cached_airline, cached_lat, cached_lon))
-        queue_db_write(("REGISTRY_UPDATE", icao, cached_callsign, cached_airline, cached_lat, cached_lon, count))
+        queue_sighting(iso_time, "SIGHT", icao, cached_callsign, cached_airline, cached_lat, cached_lon)
+        queue_registry(icao, cached_callsign, cached_airline, cached_lat, cached_lon, count)
     else:
         historical_state[icao] = {"total_spots": 1, "latest_callsign": "----", "airline": "----", "last_lat": "----", "last_lon": "----"}
         event_pad = "[AQUISITION]".ljust(13)
@@ -4543,16 +4365,15 @@ def handle_entry_gate(icao):
         console_log = f"{ANSI.DIM}[{iso_time}]{ANSI.RESET} {ANSI.GREEN}{event_pad}{ANSI.RESET} {ANSI.DIM}{count_pad}{ANSI.RESET} {ANSI.YELLOW}{icao}{ANSI.RESET}  {ANSI.CYAN}{cs_pad}{ANSI.RESET}  {ANSI.DIM}---- {pos_str}{ANSI.RESET}"
         print(console_log)
         
-        queue_db_write(("LEDGER", iso_time, "AQUISITION", icao, "----", "----", "----", "----"))
-        queue_db_write(("REGISTRY_INSERT", icao, "----", "----", "----", "----", 1))
+        queue_sighting(iso_time, "ACQUIRED", icao, "----", "----", "----", "----")
+        queue_registry(icao, "----", "----", "----", "----", 1)
             
     formatted_log = f"> <span class=\"ts-badge\">[{ui_time}]</span> <span style=\"color:#39ff14;\">{plain_log}</span>"
     update_aircraft(icao, "latest_sys_log", {"hash": f"gate_{icao}_{now}", "text": formatted_log})
 
 
 def run_reaper_loop():
-    while True:
-        time.sleep(5)
+    while not APP_STOP.wait(5):
         now = time.time()
         to_log_comm_d = []
         
@@ -4564,7 +4385,7 @@ def run_reaper_loop():
                         ui_time = get_ui_time()
                         iso_time = get_iso_time() 
                         
-                        true_exit_iso = datetime.datetime.fromtimestamp(data["last_seen"]).isoformat(timespec='milliseconds')
+                        true_exit_iso = datetime.datetime.fromtimestamp(data["last_seen"], datetime.timezone.utc).isoformat(timespec='milliseconds')
                         
                         event_pad = "[FAREWELL]".ljust(13)
                         count_pad = "      " 
@@ -4580,7 +4401,7 @@ def run_reaper_loop():
                         console_log = f"{ANSI.DIM}[{iso_time}]{ANSI.RESET} {ANSI.RED}{event_pad}{ANSI.RESET} {ANSI.DIM}{count_pad}{ANSI.RESET} {ANSI.YELLOW}{icao}{ANSI.RESET}  {ANSI.CYAN}{cs_pad}{ANSI.RESET}  {ANSI.CYAN}{al_val}{ANSI.RESET} {ANSI.DIM}{pos_str}{ANSI.RESET}"
                         print(console_log)
                         
-                        queue_db_write(("LEDGER", true_exit_iso, "FAREWELL", icao, cs_val, al_val, lat_val, lon_val))
+                        queue_sighting(true_exit_iso, "FAREWELL", icao, cs_val, al_val, lat_val, lon_val)
                         
                         formatted_log = f"> <span class=\"ts-badge\">[{ui_time}]</span> <span style=\"color:#f87171;\">{plain_log}</span>"
                         data["latest_sys_log"] = {"hash": f"sys_exit_{icao}_{now}", "text": formatted_log}
@@ -4603,12 +4424,12 @@ def run_reaper_loop():
                         historical_state[icao]["last_lat"] = final_lat
                         historical_state[icao]["last_lon"] = final_lon
                         
-                    queue_db_write(("REGISTRY_UPDATE", icao, 
+                    queue_registry(icao,
                                     historical_state[icao]["latest_callsign"], 
                                     historical_state[icao]["airline"], 
                                     historical_state[icao]["last_lat"], 
                                     historical_state[icao]["last_lon"], 
-                                    historical_state[icao]["total_spots"]))
+                                    historical_state[icao]["total_spots"])
                                    
                 del aircraft_state[icao]
                 if icao in fms_intent_cache: del fms_intent_cache[icao]
@@ -4660,7 +4481,7 @@ def update_aircraft(icao, key, value):
                 "tas": "----", "ias": "----", "mach": "----", "vert_rate": "----",
                 "heading": "----", "track": "----", "track_rate": "----", "roll": "----",
                 "target_alt": "----", "baro": "----", "squawk": "----", "tcas_ra": "CLEAN",
-                "air_ground": "----",
+                "air_ground": "----", "emitter_category": "----",
                 "ident_time": 0, "wind": "----", "sat": "----", "discretes": "HAND", "hazard": "----",       
                 "gnss_qual": "----",
                 "capability_summary": "----", "supported_bds": [], "last_bds_hit": "----",
@@ -4713,7 +4534,6 @@ def update_aircraft(icao, key, value):
             }
 
         previous_value = aircraft_state[icao].get(key)
-        previous_airline = aircraft_state[icao].get("airline")
         
         if key == "lat":
             old_lat = previous_value
@@ -4739,12 +4559,8 @@ def update_aircraft(icao, key, value):
         if key == "lat":
             aircraft_state[icao]["_lat_update_time"] = now
 
-        if previous_value != value:
-            queue_telemetry_delta(now, icao, key, value)
-        if key == "callsign":
-            current_airline = aircraft_state[icao].get("airline")
-            if previous_airline != current_airline:
-                queue_telemetry_delta(now, icao, "airline", current_airline)
+        if key == "tcas_ra" and previous_value != value:
+            submit_storage_event("tcas", int(now * 1000), {"icao": icao, "tcas_ra": storage_text(value)})
         
         # Increment message counter
         if key == "last_seen":
@@ -4842,6 +4658,7 @@ def process_frame(frame):
                     if 1 <= tc <= 4:
                         tactical_cs = decode_baudot_string(mb_bin)
                         if tactical_cs: update_aircraft(icao, "callsign", tactical_cs)
+                        update_aircraft(icao, "emitter_category", decode_emitter_category(tc, int(mb_bin[5:8], 2)))
                         
                     elif 5 <= tc <= 8:
                         update_aircraft(icao, "air_ground", "GROUND")
@@ -5528,7 +5345,8 @@ async def broadcast_state(websocket):
                 out_data = {
                     "airframes": payload,
                     "map_data_revision": MAP_DATA_REVISION,
-                    "meta": { "ledger_count": ledger_count, "waypoint_scoring_metrics": _wpt_metrics },
+                    "meta": { "ledger_count": ledger_count, "waypoint_scoring_metrics": _wpt_metrics,
+                              "storage": DAILY_STORE.status() if DAILY_STORE is not None else {"last_error": "Storage not initialized"} },
                     "audit_config": _audit_cfg_snap,
                     "audit_alerts": _audit_alerts_snap,
                     "sound_events": _sound_events,
@@ -5636,37 +5454,78 @@ async def main():
         finally:
             WS_LOOP = None
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+def run_application():
+    global DAILY_STORE, ledger_count
+    APP_STOP.clear()
+    DAILY_STORE = DailyStore(os.path.join(BASE_DIR, "data", "daily"))
+    original_stdout, original_stderr = sys.stdout, sys.stderr
+    stdout_recorder = ConsoleRecorder(original_stdout, DAILY_STORE)
+    stderr_recorder = ConsoleRecorder(original_stderr, DAILY_STORE)
+    sys.stdout, sys.stderr = stdout_recorder, stderr_recorder
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr)
     # On Windows, Python 3.8+ defaults to ProactorEventLoop which can cause
     # issues with some socket/websockets patterns. Force the Selector loop for
     # compatibility with the websockets library.
     if os.name == "nt":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    load_altitude_colours()
-    load_waypoint_scoring_lut()
-    load_trail_config()
-    load_airline_db()
-    load_historical_state()
-    load_airspace()
-    load_audit_config()
-    init_trail_store()
-    prune_trail_records()
-    # Start receiver threads according to configured mode
-    if RX_MODE in ("A", "DUAL"):
-        threading.Thread(target=beast_reader_thread, args=("A",), daemon=True).start()
-    if RX_MODE in ("B", "DUAL"):
-        threading.Thread(target=beast_reader_thread, args=("B",), daemon=True).start()
-    threading.Thread(target=run_reaper_loop, daemon=True).start()
-    threading.Thread(target=archivist_loop, daemon=True).start()
-    threading.Thread(target=run_trail_recorder_loop, daemon=True).start()
-    if RUNTIME_CONFIG["3DGEO_AUTO_EXPORT_ENABLE"]:
-        threading.Thread(target=run_auto_export_loop, daemon=True).start()
-    threading.Thread(target=run_http_server, daemon=True).start()
-    threading.Thread(target=run_audit_monitor, daemon=True).start()
-    threading.Thread(target=run_waypoint_scoring_monitor, daemon=True).start()
-    try: asyncio.run(main())
-    except KeyboardInterrupt: print(f"\n{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Shutting down Tactical Matrix...{ANSI.RESET}")
+    threads = []
+    def start_thread(target, args=()):
+        thread = threading.Thread(target=target, args=args, daemon=True)
+        threads.append(thread)
+        thread.start()
+
+    try:
+        load_altitude_colours()
+        load_waypoint_scoring_lut()
+        load_trail_config()
+        load_airline_db()
+        load_historical_state()
+        ledger_count = DAILY_STORE.status()["sightings"]
+        load_airspace()
+        load_audit_config()
+        init_trail_store()
+        prune_trail_records()
+        if RX_MODE in ("A", "DUAL"):
+            start_thread(beast_reader_thread, ("A",))
+        if RX_MODE in ("B", "DUAL"):
+            start_thread(beast_reader_thread, ("B",))
+        start_thread(run_reaper_loop)
+        start_thread(daily_storage_loop, (original_stderr,))
+        start_thread(run_trail_recorder_loop)
+        if RUNTIME_CONFIG["3DGEO_AUTO_EXPORT_ENABLE"]:
+            start_thread(run_auto_export_loop)
+        start_thread(run_http_server)
+        start_thread(run_audit_monitor)
+        start_thread(run_waypoint_scoring_monitor)
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print(f"\n{ANSI.DIM}[{get_iso_time()}]{ANSI.RESET} {ANSI.RED}Shutting down ULTRA...{ANSI.RESET}")
     finally:
+        APP_STOP.set()
+        for stop_event in receiver_stop_events.values():
+            stop_event.set()
         VDL2_DECODER.stop()
         HOSTING_MANAGER.stop()
+        for thread in threads:
+            thread.join()
+        try:
+            sample_daily_telemetry()
+            with trail_record_buffer_lock:
+                if trail_pending_records:
+                    persist_trail_records(trail_pending_records)
+                    trail_pending_records.clear()
+            stdout_recorder.finish()
+            stderr_recorder.finish()
+        finally:
+            sys.stdout, sys.stderr = original_stdout, original_stderr
+            try:
+                DAILY_STORE.close()
+            finally:
+                if export3d_store is not None:
+                    export3d_store.close()
+                if trail_db_conn is not None:
+                    trail_db_conn.close()
+
+
+if __name__ == "__main__":
+    run_application()

@@ -2,7 +2,18 @@
 
 Every telemetry field decoded by DARTS, showing its register source, unit, data size, and how it appears across database, grid, and map.
 
-All fields are stored in the `aircraft_state` dictionary, emitted over WebSocket, persisted to the `telemetry` SQLite table (on value change), and rendered in both the live grid and map tag displays.
+Fields are held in `aircraft_state` and emitted over WebSocket. Live availability
+does not imply database persistence: the daily `observations` table stores an
+approved, typed snapshot once per second when values change. Missing values are
+SQL `NULL`, not display placeholders. See [Database storage](DATABASES.md) for the
+tables, units, exclusions and recovery guarantees. The examples below describe
+live/display values; database columns use explicit unit suffixes.
+
+Intent/next-waypoint fields, every VHF field, turbulence/hazard/wind-shear/
+microburst/icing/wake fields, BDS 5,3 air-vector fields, quasi-static counters and
+decoder debug fields are **not** stored in the new daily telemetry database.
+Capabilities are stored separately on change. Emitter Category is stored in
+`aircraft`; aircraft type codes remain unavailable without an external source.
 
 | Register | Key | Description | Unit | Data Size | Example DB Entry | Example Grid Readout | Example Map Tag Readout |
 |---|---|---|---|---|---|---|---|
@@ -11,6 +22,7 @@ All fields are stored in the `aircraft_state` dictionary, emitted over WebSocket
 | DF17 TC:1-4 | `callsign` | Flight callsign (ICAO 6-bit charset) | — | 48 bits (8×6) | `BAW452` | `BAW452` | `BAW452` |
 | DB Lookup | `airline` | Airline name from callsign prefix | — | derived | `British Airways` | `British Airways` | `British Airways` |
 | DF11 / DF21 | `squawk` | Transponder squawk code | — | 13 bits | `4521` | `4521` | `4521` |
+| DF17 TC 2–4 + CA | `emitter_category` | Self-reported emitter category | — | 3 bits | `LIGHT` | `HEAVY` | `HI VORTEX` |
 | DF17 TC / Mode S | `air_ground` | Air/ground status | — | 1-3 bits | `AIR` | `AIR` | `AIR` |
 | **ALTITUDE** | | | | | | | |
 | DF17 / DF20 | `alt` | Barometric altitude | ft | 12 bits | `36025` | `36,025 ft` | `36,025 ft ≈` |

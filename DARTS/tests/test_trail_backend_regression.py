@@ -306,7 +306,7 @@ class TrailBackendRegressionTests(unittest.TestCase):
         self.assertIsNone(stale["groundspeed_kt"])
 
     def test_update_aircraft_tracks_actual_observations_and_snapshot_timestamps(self):
-        with patch.object(DARTS, "aircraft_state", {}), patch.object(DARTS, "queue_telemetry_delta"), patch.object(DARTS, "trigger_sound"), patch.object(DARTS.time, "time", return_value=100):
+        with patch.object(DARTS, "aircraft_state", {}), patch.object(DARTS, "submit_storage_event"), patch.object(DARTS, "trigger_sound"), patch.object(DARTS.time, "time", return_value=100):
             DARTS.update_aircraft("OBS001", "speed", 0)
             initial = DARTS.snapshot_trail_aircraft_state()["OBS001"]
             self.assertEqual(initial["_speed_update_time"], 100)
@@ -406,15 +406,15 @@ class TrailBackendRegressionTests(unittest.TestCase):
             finally:
                 store.close()
 
-    def test_recorder_error_truncates_shared_buffer_in_place(self):
+    def test_recorder_error_retains_shared_buffer_in_place(self):
         records = [("pending",)] * 6
         cfg = copy.deepcopy(self.cfg)
         cfg["persistence"]["batch_size"] = 1
-        with patch.object(DARTS, "trail_pending_records", records), patch.object(DARTS, "get_trail_config_snapshot", return_value=cfg), patch.object(DARTS, "snapshot_trail_aircraft_state", return_value={}), patch.object(DARTS, "persist_trail_records", side_effect=RuntimeError("write failure")), patch.object(DARTS.time, "sleep", side_effect=StopIteration):
+        with patch.object(DARTS, "trail_pending_records", records), patch.object(DARTS, "get_trail_config_snapshot", return_value=cfg), patch.object(DARTS, "snapshot_trail_aircraft_state", return_value={}), patch.object(DARTS, "persist_trail_records", side_effect=RuntimeError("write failure")), patch.object(DARTS.APP_STOP, "wait", side_effect=StopIteration):
             with self.assertRaises(StopIteration):
                 DARTS.run_trail_recorder_loop()
             self.assertIs(DARTS.trail_pending_records, records)
-            self.assertEqual(len(records), 4)
+            self.assertEqual(len(records), 6)
 
 
 if __name__ == "__main__":
